@@ -261,17 +261,19 @@ namespace MiniMetroGA.Ga
                 c.CrossoverRate, c.MutationRate, c.MutationsPerGenome,
                 c.Seed, c.SeedFromCurrentNetwork ? 1 : 0, c.StagnationRestart,
                 c.MaxLinesOverride, c.MinStationsPerLine, c.MaxStationsPerLine, c.AllowLoops ? 1 : 0,
-                c.DemandScale, c.CrowdWeight,
+                c.DemandScale, 0.0, // sem fila herdada
                 c.TrainSpeedOverride, c.CapacityFeedback ? 1 : 0, c.MaxCrowdingMultiplier, c.MaxCarsPerLoco,
                 c.UnreachablePenalty, c.CongestionWeight, c.StationLoadWeight,
                 c.TrackLengthWeight, c.CrossingOverBudget, c.UnservedStationPenalty,
-                c.HorizonDays, c.UrgencyWeight, c.NativeThreads, c.LocalSearchEvery,
+                c.HorizonDays, 0.0, c.NativeThreads, c.LocalSearchEvery,
                 c.PlanFutureStations ? 1 : 0,
                 // custos do A* do jogo (PATH_ROUTE_CHANGE_COST, PATH_STATION_LOADING_COST)
                 5.0, 3.5,
                 c.PersistDays,
                 c.TimeBudgetMs,
-                c.ChangeWeight,
+                0.0, // sem custo de modificar a rede
+                0.0, // sem transitorio herdado
+                1.0, // fresh_start: reset obrigatorio ao aplicar
             };
         }
 

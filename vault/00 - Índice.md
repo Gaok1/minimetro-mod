@@ -8,6 +8,8 @@ configurável, pausa do jogo e aplicação da solução encontrada.
 
 ## Comece por aqui
 
+- [[Escopo acadêmico]] — objetivo atual e cortes para a entrega da faculdade;
+  as demais notas descrevem a implementação anterior até sua adaptação
 - [[Arquitetura do mod]] — como as peças se encaixam
 - [[Build e desenvolvimento]] — compilar, rodar, depurar
 - [[Linux - build nativo]] — rodar no build nativo de Linux (Steam, NixOS)

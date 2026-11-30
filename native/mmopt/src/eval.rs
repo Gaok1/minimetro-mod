@@ -263,7 +263,7 @@ pub struct Evaluator {
     need: Vec<bool>,
     found: Vec<u32>,
     scen_w: Vec<f32>,
-    match_buf: Vec<Option<(usize, bool)>>,
+    change_buf: change::ChangeScratch,
     /// se Some, registra (epoca, origem, slot) de cada par sem rota (diagnostico)
     pub trace: Option<Vec<(u32, u32, u32)>>,
     /// se Some, preenchido com o detalhe do cenario de hoje
@@ -313,7 +313,7 @@ impl Evaluator {
             need: vec![false; ctx.shapes()],
             found: vec![u32::MAX; ctx.shapes()],
             scen_w: Vec::new(),
-            match_buf: Vec::new(),
+            change_buf: change::ChangeScratch::default(),
             trace: None,
             explain: None,
         }
@@ -358,11 +358,13 @@ impl Evaluator {
         bd.track = (track * cfg.track_length_weight) as f64;
         bd.crossing = over as f64 * CROSSING_INFEASIBLE;
         bd.unserved = unserved as f64 * cfg.unserved_penalty as f64;
-        let cc = change::change_cost(ctx, &g.routes, &mut self.match_buf);
-        let horizon_s = (cfg.horizon_days * ctx.p.params.day_length).max(1.0) as f64;
-        bd.change = cc.pax_s / horizon_s * cfg.change_weight as f64;
-        bd.rebuilt_lines = cc.rebuilt;
-        bd.moved_trains = cc.moved_trains;
+        if cfg.change_weight > 0.0 {
+            let cc = change::change_cost(ctx, &g.routes, &mut self.change_buf);
+            let horizon_s = (cfg.horizon_days * ctx.p.params.day_length).max(1.0) as f64;
+            bd.change = (cc.pax_s / horizon_s + cc.transient) * cfg.change_weight as f64;
+            bd.rebuilt_lines = cc.rebuilt;
+            bd.moved_trains = cc.moved_trains;
+        }
 
         // ---- por epoca ----
         self.travel.clear();
@@ -1580,6 +1582,40 @@ mod tests {
         ev.explain = Some(Explain::default());
         let f = ev.evaluate(ctx, &mut g);
         (f, ev.explain.take().unwrap())
+    }
+
+    #[test]
+    fn fresh_start_ignores_operational_history() {
+        let base = ring();
+        let mut dirty = base.p.clone();
+        for st in &mut dirty.stations {
+            st.waiting = vec![(SQUARE, 80), (TRIANGLE, 40)];
+            st.timer = 0.95;
+            st.service = 0.2;
+        }
+        dirty.current.push(crate::problem::CurrentRoute {
+            stops: vec![0, 2, 4], locos: 3, onboard: 36,
+            ..Default::default()
+        });
+        // Mesmo com pesos antigos altos, o reset e uma regra, nao um preset.
+        let cfg = Config {
+            fresh_start: true, change_weight: 100.0, transient_weight: 100.0,
+            urgency_weight: 400.0, crowd_weight: 1.0, ..base.cfg.clone()
+        };
+        let clean = Ctx::new(base.p, cfg.clone());
+        let reset = Ctx::new(dirty, cfg);
+        assert!(reset.backlog.iter().all(Vec::is_empty));
+        assert_eq!(reset.station_weight, clean.station_weight);
+        for looped in [false, true] {
+            assert_eq!(eval_with(&reset, looped, 2).0, eval_with(&clean, looped, 2).0);
+        }
+        let mut g = Genome::new();
+        g.routes.push(Route::new((0..6).collect(), false, 2, 0));
+        Evaluator::new(&reset).evaluate(&reset, &mut g);
+        assert_eq!(g.bd.change, 0.0);
+        assert_eq!(g.bd.urgency, 0.0);
+        assert_eq!(g.bd.rebuilt_lines, 0);
+        assert_eq!(reset.p.current[0].onboard, 0);
     }
 
     #[test]

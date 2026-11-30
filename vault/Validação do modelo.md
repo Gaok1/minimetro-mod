@@ -1,5 +1,10 @@
 # Validação do modelo
 
+> Atualização 2026-10-13: a aplicação agora remove toda a rede, zera passageiros,
+> cronômetros e efeitos de superlotação e reconstrói imediatamente (`FreshStart`
+> + `Applier`). O fitness ignora filas herdadas e custo de transição. A descrição
+> incremental e os resultados abaixo são históricos; ver [[Escopo acadêmico]].
+
 A pergunta: **o fitness do AG descreve o jogo?** O avaliador é analítico
 (Dijkstra + fórmulas de fila, ~75 µs por rede), não uma simulação. Então é
 preciso conferir contra o gabarito, que é o próprio jogo: o mod mede na
@@ -105,6 +110,45 @@ importante do [[Roadmap]].
 chegou à **semana 7 com placar 727 sem perder** (rodada 2, parou por tempo) e à
 **semana 7 com 805** (rodada 3, game over). Com a v2, o mesmo teste perdia na
 **semana 5 com 290**.
+
+## Autópsia do game over
+
+As janelas de validação quase não pegam estouro. Então, desde 2026-09-27, o
+self-test confere o modelo onde a partida acaba (`Autopsy.cs`):
+
+- depois de cada rodada, o núcleo prevê a rede que ficou no jogo
+  (`mm_explain`, com a configuração do AG) e as estações são ordenadas pelo
+  risco previsto (fração do tempo acima da capacidade, depois o excesso);
+- a cada rodada ficam registrados, por estação, a fila, o cronômetro de
+  lotação (`Station.ExpiryTimerCompletion`) e os trens das linhas que passam
+  nela;
+- **alarme** é a estação cujo cronômetro passa da metade; conta-se em que
+  posição do risco previsto ela estava;
+- no **game over** (`Game.OvercrowdedStation`) o log mostra a história da
+  estação e a previsão, e tudo vai para `selftest.jsonl`.
+
+Primeiras 6 partidas (Londres, largada na semana 6 ou 8, código de
+2026-09-25):
+
+| | resultado |
+|---|---|
+| estação do game over, posição no risco previsto | 1º, 4º, 6º, 13º, 21º e 33º (de 33 a 45 estações) |
+| alarmes no top 3 do risco previsto | 3 de 32 |
+| posição mediana dos alarmes | 12 (peso de mexer 1), 24 (peso 10), 36 (semana 8) |
+
+**O modelo quase não ordena quem vai estourar.** As histórias mostram duas
+causas:
+
+1. **Buraco de serviço depois de redesenhar.** Na estação que estourou, os
+   trens que passavam nela caíram de 6 para 4 e depois 1, ou de 5 para 3,
+   justo quando a fila subiu. A previsão é de regime, com a rede nova já
+   rodando, e não vê o transitório. O fitness passou a cobrar o transitório
+   (ver [[Núcleo nativo (Rust)]], custo de mexer).
+2. **Fila atual escoando pela folga somada.** Uma estação com 7 a 9 trens
+   passando teve a fila subindo de 10 para 23, e o modelo a dava como 0% do
+   tempo acima da capacidade. A fila atual escoa pela folga de todas as linhas
+   que embarcam ali, mas cada passageiro só sobe na que leva à forma dele (ver
+   [[Roadmap]]).
 
 ### Como reproduzir a análise
 

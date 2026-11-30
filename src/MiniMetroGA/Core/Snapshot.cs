@@ -172,11 +172,11 @@ namespace MiniMetroGA.Core
             {
                 var st = stations[i];
                 s.Pos[i] = st.Position;
-                s.PeepCount[i] = SafeInt(() => st.PeepCount);
+                s.PeepCount[i] = 0; // a solucao sera aplicada com filas zeradas
                 s.Capacity[i] = Mathf.Max(1, SafeInt(() => st.PeepCapacity, 6));
                 s.IsInterchange[i] = SafeBool(() => st.IsInterchange);
                 s.Centrality[i] = Mathf.Max(0.01f, SafeFloat(() => st.Centrality, 1f));
-                s.Service[i] = Mathf.Max(0.01f, SafeFloat(() => st.Service, 1f));
+                s.Service[i] = 1f; // mesmo estado inicial do FreshStart
 
                 var t = st.Type;
                 int slot = shapeSlots.IndexOf(t);
@@ -245,7 +245,7 @@ namespace MiniMetroGA.Core
                     s.CurrentLocos.Add(SafeInt(() => line.ActiveTrainCount, 1));
                     s.CurrentCars.Add(SafeInt(() => line.CarriageCount, 0));
                     s.CurrentRev.Add(SafeInt(() => BackwardTrains(line), 0));
-                    s.CurrentOnboard.Add(SafeInt(() => Onboard(line), 0));
+                    s.CurrentOnboard.Add(0);
                     s.CurrentLineRefs.Add(line);
                 }
             }

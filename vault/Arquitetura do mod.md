@@ -1,5 +1,10 @@
 # Arquitetura do mod
 
+> Atualização 2026-10-13: a aplicação agora remove toda a rede, zera passageiros,
+> cronômetros e efeitos de superlotação e reconstrói imediatamente (`FreshStart`
+> + `Applier`). O fitness ignora filas herdadas e custo de transição. A descrição
+> incremental e os resultados abaixo são históricos; ver [[Escopo acadêmico]].
+
 ## Fluxo geral
 
 ```

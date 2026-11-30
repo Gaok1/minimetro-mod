@@ -5,6 +5,51 @@ Adicione entradas novas no topo.
 
 ---
 
+## 2026-10-13 — botão de bloqueio de novas estações
+
+Adicionado à aba Controle o botão Bloquear/Liberar novas estações. `StationGrowth`
+suspende a ativação das estações futuras e retoma a agenda com o tempo restante.
+O exportador exclui futuras enquanto bloqueado e lê o calendário real do planner
+para preservar o modelo de demanda. Passageiros e relógio continuam funcionando.
+
+Self-test: `MINIMETROGA_SELFTEST_FREEZE_STATIONS=1` bloqueia antes da primeira
+otimização; `MINIMETROGA_SELFTEST_SINGLE_SOLUTION=1` evita novas aplicações e seus
+resets. `MINIMETROGA_SELFTEST_RELEASE_STATIONS_AFTER=N` exercita a retomada.
+
+Validação em Londres, semente 11: 55 segundos com 3 estações fixas e 18 passageiros
+transportados. Em outra execução, 25 segundos bloqueados com 3 estações, retomada
+e término aos 65 segundos com 6 estações e 21 passageiros transportados. Uma única
+aplicação por teste. O problema exportado tinha 3 ativas e zero futuras. Build sem
+avisos e StripAudit com 423 referências conferidas, nenhum membro ausente.
+
+
+## 2026-10-13 — cada solução começa sem carga herdada
+
+A pedido do usuário, a aplicação passou a reiniciar passageiros e estações.
+`FreshStart` remove as linhas imediatamente, libera recursos, esvazia plataformas,
+zera cronômetros, serviço e marcadores de superlotação e recria apenas os spawns
+normais restantes do dia. O placar e o relógio não são reiniciados.
+
+`Applier` reconstrói a solução com o jogo pausado. Saíram a edição incremental,
+a movimentação entre linhas antigas e a espera pela frota. Falhas de aplicação
+mantêm o jogo pausado e interrompem a automação. Snapshot e exportação têm carga
+herdada zero; `fresh_start` no núcleo também remove essa carga e desliga urgência,
+custo de troca e transiente, independentemente dos pesos antigos.
+
+Validação no Linux:
+
+- Build C# sem avisos; StripAudit: 417 referências, nenhum membro ausente.
+- 15 testes Rust aprovados, incluindo invariância do fitness diante de filas,
+  timers, serviço degradado e passageiros a bordo, além do índice do novo flag.
+- Londres, semente 11, semana 6: 10 aplicações, até 33 estações, 182 passageiros
+  removidos intencionalmente e nenhuma rodada esperando a rede assentar. Todas
+  passaram pela verificação de plataformas/trens vazios e timers zerados.
+- Conferidos trens, vagões, loops e travessias na partida. Um reset passou de
+  35 passageiros para zero, com toda a frota solicitada recolocada.
+
+Os placares antigos de sobrevivência não são comparáveis a este modo.
+
+
 ## 2026-09-25 — 1300 em Londres: a rede precisa assentar, e mexer tem que custar
 
 Objetivo: a rodada longa do self-test (Londres, 1800 s) que ficou faltando.

@@ -13,9 +13,9 @@ namespace MiniMetroGA.Core
     ///
     /// Alem do que o Snapshot ja tem, manda o que o dossie mostrou que importa e
     /// que o modelo C# ignorava: as estacoes FUTURAS (o jogo ja sorteou todas na
-    /// largada), trocas de forma agendadas, a fila real de cada plataforma por
-    /// destino, o timer de lotacao, a costa exata da agua (ObstacleHull), a
-    /// cinematica do trem e o relogio/crescimento da demanda.
+    /// largada), trocas de forma agendadas, a costa exata da agua (ObstacleHull), a
+    /// cinematica do trem e o relogio/crescimento da demanda. Filas, passageiros
+    /// a bordo e timers sao exportados zerados, como ficarao apos a aplicacao.
     ///
     /// Escrito a mao em vez de BinaryWriter: o mscorlib do jogo e stripado e nao
     /// da para garantir que todo overload de Write sobreviveu. Rode o StripAudit
@@ -26,7 +26,7 @@ namespace MiniMetroGA.Core
         public const uint Magic = 0x41474D4D; // "MMGA"
         public const uint Version = 3;
 
-        private static FieldInfo _hullLines;
+        private static FieldInfo _hullLines, _cityPlanner, _lastStationSpawn;
 
         public static byte[] Build(Snapshot s)
         {
@@ -64,6 +64,23 @@ namespace MiniMetroGA.Core
             // CityPlanner.lastStationSpawnTime e o instante da ultima estacao agendada,
             // que e a ultima das futuras; se nao ha futura, ja passou.
             float lastSpawn = future.Count > 0 ? Safe(() => future[future.Count - 1].ActiveTime, float.MaxValue) : 0f;
+
+            if (StationGrowth.IsFrozen(city))
+            {
+                lastSpawn = StationGrowth.LastScheduledTime;
+                future.Clear(); // o AG resolve apenas o mapa que esta em teste
+            }
+
+            // activeTime pode estar suspenso/deslocado pelo botao de bloqueio.
+            // A demanda usa o calendario do planner, que continua correndo.
+            try
+            {
+                if (_cityPlanner == null) _cityPlanner = typeof(City).GetField("planner", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (_lastStationSpawn == null) _lastStationSpawn = typeof(CityPlanner).GetField("lastStationSpawnTime", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (_cityPlanner != null && _lastStationSpawn != null)
+                    lastSpawn = (float)_lastStationSpawn.GetValue(_cityPlanner.GetValue(city));
+            }
+            catch (Exception e) { Log.Warn("ProblemExport: calendario de demanda: " + e.Message); }
 
             w.F32(speed);
             w.F32(acc);
@@ -132,7 +149,7 @@ namespace MiniMetroGA.Core
                 w.U16(r < s.CurrentLocos.Count ? s.CurrentLocos[r] : 1);
                 w.U16(r < s.CurrentCars.Count ? s.CurrentCars[r] : 0);
                 w.U16(r < s.CurrentRev.Count ? s.CurrentRev[r] : 0);
-                w.U16(r < s.CurrentOnboard.Count ? s.CurrentOnboard[r] : 0);
+                w.U16(0); // passageiros a bordo serao removidos
                 w.I32(route.Length);
                 for (int k = 0; k < route.Length; k++) w.U16(route[k]);
             }
@@ -154,27 +171,10 @@ namespace MiniMetroGA.Core
             var sched = Safe(() => st.ScheduledType, StationType.NONE);
             w.U16((int)sched);
             w.F32(Safe(() => st.ScheduledTypeChangeTime, -1f));
-            w.F32(Safe(() => st.ExpiryTimerCompletion, 0f));
+            // O problema salvo tambem representa o estado depois do reset.
+            w.F32(0f); // timer de lotacao
+            w.I32(0);  // nenhuma fila herdada
 
-            // fila por forma de destino (Peep.Type e o destino do passageiro)
-            var types = new List<int>(4);
-            var counts = new List<int>(4);
-            int n = active ? Safe(() => st.PeepCount, 0) : 0;
-            for (int i = 0; i < n; i++)
-            {
-                int t;
-                try { t = (int)st.GetPeep(i).Type; }
-                catch (Exception) { continue; }
-                int k = types.IndexOf(t);
-                if (k < 0) { types.Add(t); counts.Add(1); }
-                else counts[k]++;
-            }
-            w.I32(types.Count);
-            for (int i = 0; i < types.Count; i++)
-            {
-                w.U16(types[i]);
-                w.U16(counts[i]);
-            }
         }
 
         /// <summary>

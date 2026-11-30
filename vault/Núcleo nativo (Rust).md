@@ -133,6 +133,29 @@ passageiro dele. Pesa `ChangeWeight` (1). O casamento atual → genoma é o mesm
 do [[Aplicação da solução no jogo|Applier]]. Com isso o AG deixou de trocar a
 rede inteira a cada rodada.
 
+Só isso não bastava no fim de jogo: desmontar custava ~8 no fitness, contra
+redes de 300 a 12.000, e o AG redesenhava 2 a 3 linhas por rodada por uns
+poucos por cento de ganho no modelo. Desde 2026-09-27 a linha desmontada paga
+também o **transitório**, na moeda do game over. Até a linha nova ter trem (a
+frota volta do depósito, ~8 s de jogo, e o primeiro trem chega em meio
+headway, porque o jogo põe cada trem num trecho sorteado), as estações dela
+ficam sem esse serviço. Cada trem desmontado desembarca todo mundo numa
+estação, e quem nasce precisando dela espera. Acima da capacidade e sem trem, o
+`StationTimer` corre (47 s). O custo é a fração do cronômetro gasta,
+`Δτ / max(0,05, 1 − τ_agora − Δτ)` somado nas estações, × 2 × `StationLoadWeight`,
+e pesa `TransientWeight` (1) dentro de `ChangeWeight`. Estação que a rede nova
+não atende fica de fora (o regime já cobra).
+
+**Travessia temporária.** Encaixar estação num trecho que cruza água, com um
+trecho novo também cruzando, foi recusado com 0 túneis livres (Londres,
+2026-09-25), e o `Applier` acabou redesenhando a linha. Pelo decompilado o
+link antigo devolve a travessia no começo do arrasto
+(`LineBuilder.HandleLinkTouchBegan` → `IsPendingMothball = true`), e
+`Line.Mothball` devolve as da linha apagada na hora. Então a regra é a
+observada: cada trecho novo que cruza precisa de uma travessia livre antes do
+gesto (as livres = estoque − as das linhas que ficam). Sem ela a edição conta
+como desmontar, com o transitório.
+
 ## AG
 
 Mesmos operadores do C# antigo, mais:
@@ -290,7 +313,10 @@ O `WeekJump.Finish` confere que entrou uma locomotiva por semana. Londres, seman
 6: 29 estações, ~40 s até a primeira rodada, a rede inteira desenhada de uma vez.
 
 `MINIMETROGA_SELFTEST_CHANGE_WEIGHT` troca o peso do custo de mexer na rede
-(`GaConfig.ChangeWeight`) para comparar partidas.
+(`GaConfig.ChangeWeight`) e `MINIMETROGA_SELFTEST_TRANSIENT_WEIGHT` o do
+transitório (`GaConfig.TransientWeight`), para comparar partidas. A cidade sai
+de `MINIMETROGA_SELFTEST_SEED`, e `tools/selftest/batch.sh` roda as mesmas
+sementes para cada configuração (ver o README).
 
 Com `MINIMETROGA_SELFTEST_MODE=validate`, de tempos em tempos ele aplica a
 melhor rede, **congela** e mede no jogo o que o modelo previu (ver

@@ -6,7 +6,11 @@
 //!     fica como esta, os trens nem percebem;
 //!   - linha que so GANHA estacoes (a atual e subsequencia da nova, mesmo tipo
 //!     de linha): o Applier estica a ponta pelo terminal e encaixa no meio
-//!     arrastando o trecho, com os trens rodando. Custo quase zero;
+//!     arrastando o trecho, com os trens rodando. Custo quase zero. Menos
+//!     quando o trecho arrastado cruza agua e um trecho novo tambem: sem
+//!     travessia livre na hora o jogo recusa o gesto e o Applier redesenha a
+//!     linha (Londres, 2026-09-25, 0 livres, duas rodadas). Essa edicao conta
+//!     como desmontar (`temp_crossings`);
 //!   - qualquer outra mudanca: a linha e desmontada (`Line.Mothball`, como o
 //!     jogador apagando: os trens terminam o trecho e DESEMBARCAM todo mundo na
 //!     proxima estacao) e montada de novo. Quem estava a bordo volta para a
@@ -19,6 +23,13 @@
 //! viagem (passageiros em transito, em media). Sem isso o AG trocava a rede
 //! inteira por 1% de ganho a cada rodada. As regras de casamento aqui e no
 //! Applier tem que ser as mesmas.
+//!
+//! Linha desmontada tem ainda o transitorio (`transient`), na moeda do game
+//! over: o cronometro de lotacao que as estacoes dela gastam ate a linha nova
+//! ter trem. So o passageiro-segundo nao bastava: desmontar custava ~8 no
+//! fitness, contra redes de 300 a 12.000, e no fim de jogo o AG redesenhava 2
+//! a 3 linhas por rodada ate uma estacao estourar no meio do buraco
+//! (autopsia do self-test, 2026-09-27).
 
 use crate::ctx::Ctx;
 use crate::genome::Route;
@@ -35,6 +46,17 @@ pub const TRAIN_MOVED: f64 = 60.0;
 pub const PER_INSERT: f64 = 20.0;
 /// Trem de loop que muda de sentido.
 pub const TRAIN_REVERSED: f64 = 10.0;
+/// Segundos de jogo ate o trem de uma linha desmontada terminar o trecho,
+/// voltar ao estoque e ser posto na linha nova (o Applier registra 2,5 a 5 s
+/// reais, em velocidade 2x).
+pub const TRAIN_RETURN_S: f64 = 8.0;
+/// Excesso liquido que a estacao aguenta sem trem parado nela
+/// (StationTimer: 45 s + 2 s de carencia).
+pub const TIMER_S: f64 = 47.0;
+/// Gastar o cronometro inteiro de uma estacao folgada vale isto vezes o peso
+/// de estacao lotada (station_load_weight), antes do agravante de estar perto
+/// do fim.
+pub const TRANSIENT_K: f64 = 2.0;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ChangeCost {
@@ -44,6 +66,23 @@ pub struct ChangeCost {
     pub edited: u32,
     pub inserted: u32,
     pub moved_trains: u32,
+    /// transitorio das linhas desmontadas, ja na unidade do fitness
+    pub transient: f64,
+}
+
+/// Buffers de `change_cost`, reaproveitados entre avaliacoes.
+#[derive(Default)]
+pub struct ChangeScratch {
+    matched: Vec<Option<(usize, bool)>>,
+    taken: Vec<bool>,
+    /// linhas atuais em cada estacao / quantas delas sao desmontadas
+    served: Vec<u8>,
+    removed: Vec<u8>,
+    /// segundos ate o primeiro trem de linha nova passar (inf = nenhuma)
+    gap: Vec<f32>,
+    /// chance de um trem desmontado desembarcar ali, e quantos desembarca
+    hit_p: Vec<f32>,
+    hit_load: Vec<f32>,
 }
 
 /// Como a rota `g` sai da rota atual `c` sem desmontar: `Some((inseridas,
@@ -118,16 +157,38 @@ pub fn match_routes(current: &[CurrentRoute], routes: &[Route], out: &mut Vec<Op
     }
 }
 
-pub fn change_cost(ctx: &Ctx, routes: &[Route], scratch: &mut Vec<Option<(usize, bool)>>) -> ChangeCost {
+pub fn change_cost(ctx: &Ctx, routes: &[Route], s: &mut ChangeScratch) -> ChangeCost {
     let cur = &ctx.p.current;
     let mut cc = ChangeCost::default();
     if cur.is_empty() {
         return cc;
     }
-    match_routes(cur, routes, scratch);
+    match_routes(cur, routes, &mut s.matched);
+    // Travessias livres quando o Applier comeca a editar: ele desmonta antes,
+    // e Line.Mothball devolve a travessia na hora (Link.State = MOTHBALLED);
+    // as das linhas que ficam continuam em uso.
+    let mut free = ctx.p.budget.crossings as i32;
+    for (ci, c) in cur.iter().enumerate() {
+        if s.matched[ci].is_some() {
+            free -= water_links(ctx, &c.stops, is_loop(c)) as i32;
+        }
+    }
     for (ci, c) in cur.iter().enumerate() {
         let onboard = c.onboard as f64;
-        let Some((gi, same)) = scratch[ci] else {
+        if let Some((gi, same)) = s.matched[ci] {
+            let g = &routes[gi];
+            if g.stops.len() > c.stops.len() {
+                let (need, freed) = temp_crossings(ctx, &c.stops, is_loop(c), &g.stops, same);
+                if need as i32 > free {
+                    // o jogo recusa o gesto e o Applier redesenha
+                    s.matched[ci] = None;
+                    free += water_links(ctx, &c.stops, is_loop(c)) as i32;
+                } else {
+                    free += freed as i32 - need as i32;
+                }
+            }
+        }
+        let Some((gi, same)) = s.matched[ci] else {
             cc.rebuilt += 1;
             cc.pax_s += LINE_REBUILD + PER_DUMPED * onboard;
             continue;
@@ -156,7 +217,193 @@ pub fn change_cost(ctx: &Ctx, routes: &[Route], scratch: &mut Vec<Option<(usize,
             cc.pax_s += TRAIN_REVERSED * flips as f64;
         }
     }
+    let w = ctx.cfg.transient_weight as f64;
+    if cc.rebuilt > 0 && w > 0.0 {
+        cc.transient = w * transient(ctx, routes, s);
+    }
     cc
+}
+
+/// Cronometro de lotacao que as linhas desmontadas gastam. Enquanto a frota
+/// volta do deposito e os trens novos chegam (meio headway: o jogo poe cada
+/// trem num trecho sorteado), as estacoes da linha desmontada ficam sem o
+/// servico dela. Cada trem dela desembarca todo mundo na proxima estacao, e
+/// quem nasce precisando dela espera. Acima da capacidade e sem trem, o
+/// StationTimer do jogo corre (vault/Dossie, 4.2). O custo e a fracao do
+/// cronometro gasta, mais cara quanto mais perto do fim a estacao ja esta.
+/// Estacao que a rede nova nao atende fica de fora: isso o regime cobra.
+fn transient(ctx: &Ctx, routes: &[Route], s: &mut ChangeScratch) -> f64 {
+    let n = ctx.n();
+    let na = ctx.na();
+    let cur = &ctx.p.current;
+    s.served.clear();
+    s.served.resize(n, 0);
+    s.removed.clear();
+    s.removed.resize(n, 0);
+    s.gap.clear();
+    s.gap.resize(n, f32::INFINITY);
+    s.hit_p.clear();
+    s.hit_p.resize(n, 0.0);
+    s.hit_load.clear();
+    s.hit_load.resize(n, 0.0);
+    s.taken.clear();
+    s.taken.resize(routes.len(), false);
+    for &(gi, _) in s.matched.iter().flatten() {
+        s.taken[gi] = true;
+    }
+    for (ci, c) in cur.iter().enumerate() {
+        let gone = s.matched[ci].is_none();
+        let m = c.stops.len().max(1) as f32;
+        let locos = c.locos.max(1) as f32;
+        for &x in &c.stops {
+            let x = x as usize;
+            s.served[x] = s.served[x].saturating_add(1);
+            if gone {
+                s.removed[x] = s.removed[x].saturating_add(1);
+                s.hit_p[x] = (s.hit_p[x] + locos / m).min(1.0);
+                s.hit_load[x] = s.hit_load[x].max(c.onboard as f32 / locos);
+            }
+        }
+    }
+    for (gi, g) in routes.iter().enumerate() {
+        if s.taken[gi] || g.locos == 0 || g.stops.len() < 2 {
+            continue;
+        }
+        let wait = (TRAIN_RETURN_S + 0.5 * headway(ctx, g)) as f32;
+        for &x in &g.stops {
+            let x = x as usize;
+            if wait < s.gap[x] {
+                s.gap[x] = wait;
+            }
+        }
+    }
+
+    let s_count = ctx.shapes();
+    let rate0 = &ctx.scenarios[0].rate;
+    let mut spent = 0f64;
+    for x in 0..na {
+        if s.removed[x] == 0 || !s.gap[x].is_finite() {
+            continue;
+        }
+        let st = &ctx.p.stations[x];
+        let cap = st.capacity.max(1) as f64;
+        let queue: f64 = st.waiting.iter().map(|&(_, c)| c as f64).sum();
+        // so quem precisa da linha desmontada fica sem trem
+        let share = s.removed[x] as f64 / s.served[x].max(1) as f64;
+        let spawn: f64 = rate0[x * s_count..(x + 1) * s_count].iter().map(|&r| r as f64).sum();
+        let rate = share * spawn;
+        let gap = s.gap[x] as f64;
+        let above = |q0: f64| -> f64 {
+            // acima da capacidade = mais que cap
+            let t_cross = if q0 > cap {
+                0.0
+            } else if rate > 0.0 {
+                (cap + 1.0 - q0) / rate
+            } else {
+                f64::INFINITY
+            };
+            (gap - t_cross).max(0.0)
+        };
+        let p = s.hit_p[x] as f64;
+        let t = p * above(queue + s.hit_load[x] as f64) + (1.0 - p) * above(queue);
+        if t <= 0.0 {
+            continue;
+        }
+        let dtau = t / TIMER_S;
+        let tau = (st.timer as f64).clamp(0.0, 1.0) + dtau;
+        spent += dtau / (1.0 - tau).max(0.05);
+    }
+    spent * TRANSIENT_K * ctx.cfg.station_load_weight as f64
+}
+
+fn is_loop(c: &CurrentRoute) -> bool {
+    c.looped && c.stops.len() >= 3
+}
+
+/// Trechos da rota que precisam de travessia.
+fn water_links(ctx: &Ctx, stops: &[u16], looped: bool) -> u32 {
+    let m = stops.len();
+    if m < 2 {
+        return 0;
+    }
+    let links = if looped { m } else { m - 1 };
+    (0..links).filter(|&k| ctx.d.w(stops[k] as usize, stops[(k + 1) % m] as usize)).count() as u32
+}
+
+/// Travessias que as edicoes por gesto de `c` para `g` precisam livres na
+/// hora, e quantas devolvem. Encaixar estacao num trecho que cruza agua, com
+/// um trecho novo tambem cruzando, foi recusado com 0 livres (Londres,
+/// 2026-09-25), embora o link antigo devolva a travessia logo no comeco do
+/// arrasto (LineBuilder.HandleLinkTouchBegan: IsPendingMothball = true). O
+/// que falta deve ser a travessia do trecho novo enquanto o dedo anda; a
+/// regra aqui e a observada: cada trecho novo que cruza precisa de uma livre
+/// antes do gesto, e o trecho antigo devolve a dele depois. Esticar a ponta
+/// nao entra: nao ha link antigo, e o total da rede nova ja cabe no estoque.
+/// `same` e o sentido de `relation`. Devolve (precisa, devolve).
+fn temp_crossings(ctx: &Ctx, c: &[u16], c_loop: bool, g: &[u16], same: bool) -> (u32, u32) {
+    let m = g.len();
+    if c.len() < 2 || m <= c.len() {
+        return (0, 0);
+    }
+    // g percorrida na orientacao de c (loop: a partir de c[0])
+    let start = if c_loop { g.iter().position(|&x| x == c[0]).unwrap_or(0) } else { 0 };
+    let at = |k: usize| -> u16 {
+        let i = match (c_loop, same) {
+            (false, true) => k,
+            (false, false) => m - 1 - k,
+            (true, true) => (start + k) % m,
+            (true, false) => (start + m - k) % m,
+        };
+        g[i]
+    };
+    let w = |a: u16, b: u16| ctx.d.w(a as usize, b as usize);
+    let mut need = 0u32;
+    let mut freed = 0u32;
+    let mut next = 0usize;
+    let mut last_k = 0usize;
+    let mut chain = 0u32;
+    for k in 0..m {
+        let x = at(k);
+        if k > 0 && w(at(k - 1), x) {
+            chain += 1;
+        }
+        if next < c.len() && x == c[next] {
+            if next > 0 && k - last_k > 1 && w(c[next - 1], c[next]) {
+                need += chain;
+                freed += 1;
+            }
+            chain = 0;
+            last_k = k;
+            next += 1;
+        }
+    }
+    if c_loop && next == c.len() && last_k < m - 1 {
+        // trecho que fecha o loop: da ultima parada de c de volta a c[0]
+        if w(at(m - 1), at(0)) {
+            chain += 1;
+        }
+        if w(c[c.len() - 1], c[0]) {
+            need += chain;
+            freed += 1;
+        }
+    }
+    (need, freed)
+}
+
+/// Headway de uma rota pela conta grossa do avaliador (trecho, frenagem e
+/// um pulso por parada; o primeiro passe de `update_timing`).
+fn headway(ctx: &Ctx, g: &Route) -> f64 {
+    let m = g.stops.len();
+    let looped = g.looped && m >= 3;
+    let links = if looped { m } else { m - 1 };
+    let mut run = 0f64;
+    for k in 0..links {
+        run += ctx.d.d(g.stops[k] as usize, g.stops[(k + 1) % m] as usize) as f64;
+    }
+    run /= ctx.speed.max(1.0) as f64;
+    let stop = (ctx.d.stop_loss + ctx.p.params.pulse.max(0.05)) as f64;
+    let cycle = if looped { run } else { 2.0 * run } + m as f64 * stop;
+    cycle / g.locos.max(1) as f64
 }
 
 #[cfg(test)]
@@ -176,6 +423,38 @@ mod tests {
         assert_eq!(relation(&c, false, &[1, 3], false), None);
         // virar loop: desmonta
         assert_eq!(relation(&c, false, &[1, 2, 3], true), None);
+    }
+
+    #[test]
+    fn temp_crossing_only_for_wet_segment_insertions() {
+        use crate::config::Config;
+        use crate::geom::{Seg, V2};
+        use crate::problem::{Problem, Station};
+        // rio vertical em x = 100
+        let pos = [(0.0, 0.0), (200.0, 0.0), (40.0, 50.0), (170.0, 50.0), (300.0, 0.0)];
+        let mut p = Problem::default();
+        for &(x, y) in &pos {
+            p.stations.push(Station { pos: V2::new(x, y), capacity: 6, ..Default::default() });
+        }
+        p.hull = vec![Seg::new(V2::new(100.0, -500.0), V2::new(100.0, 500.0))];
+        p.na = pos.len();
+        let ctx = Ctx::new(p, Config::default());
+        assert!(ctx.d.w(0, 1) && ctx.d.w(2, 3) && ctx.d.w(0, 3) && ctx.d.w(4, 0) && ctx.d.w(4, 2));
+        assert!(!ctx.d.w(3, 1) && !ctx.d.w(0, 2) && !ctx.d.w(1, 4));
+        // 0-1 (molhado) vira 0-3-1: o trecho novo 0-3 cruza
+        assert_eq!(temp_crossings(&ctx, &[0, 1], false, &[0, 3, 1], true), (1, 1));
+        // ao contrario, mesma conta
+        assert_eq!(temp_crossings(&ctx, &[0, 1], false, &[1, 3, 0], false), (1, 1));
+        // 0-1 vira 0-2-3-1: so 2-3 cruza
+        assert_eq!(temp_crossings(&ctx, &[0, 1], false, &[0, 2, 3, 1], true), (1, 1));
+        // esticar a ponta (1-4, seco, e 4 no fim) nao precisa de nada
+        assert_eq!(temp_crossings(&ctx, &[0, 1], false, &[0, 1, 4], true), (0, 0));
+        // trecho seco 1-4 ganhando uma estacao: nada
+        assert_eq!(temp_crossings(&ctx, &[1, 4], false, &[1, 3, 4], true), (0, 0));
+        // loop 0-1-4 (0-1 e 4-0 molhados): encaixar 3 em 0-1 e 2 no trecho que fecha
+        assert_eq!(temp_crossings(&ctx, &[0, 1, 4], true, &[1, 4, 0, 3], true), (1, 1));
+        assert_eq!(temp_crossings(&ctx, &[0, 1, 4], true, &[0, 1, 4, 2], true), (1, 1));
+        assert_eq!(temp_crossings(&ctx, &[0, 1, 4], true, &[2, 4, 1, 0], false), (1, 1));
     }
 
     #[test]

@@ -95,7 +95,10 @@ namespace MiniMetroGA.UI
                 string why;
                 var cand = _engine.BestClone();
                 var cfgUsed = _engine.ConfigRef ?? _cfg;
-                if (_engine.WorthApplying(cand, cfgUsed.AutoApplyMinGain, out why)) ApplyBest();
+                if (_engine.WorthApplying(cand, cfgUsed.AutoApplyMinGain, out why))
+                {
+                    if (!ApplyBest()) { _auto = false; return; }
+                }
                 else Status("Automatico: rede mantida (" + why + ").", Theme.TextDim);
                 if (_autoPauseWhileSolving && game != null) game.IsPaused = false;
             }
@@ -103,8 +106,7 @@ namespace MiniMetroGA.UI
             if (_auto && !AutoLocked && game != null && !_engine.IsRunning && !_autoWaitingToApply)
             {
                 _autoTimer += Time.unscaledDeltaTime;
-                // espera a ultima aplicacao assentar (ver Applier.IsSettling)
-                if (_autoTimer >= _autoIntervalSec && !Applier.IsSettling(game))
+                if (_autoTimer >= _autoIntervalSec)
                 {
                     _autoTimer = 0f;
                     if (_autoPauseWhileSolving) game.IsPaused = true;
@@ -178,27 +180,28 @@ namespace MiniMetroGA.UI
                 snap.N, snap.LineBudget, snap.Locomotives, snap.Carriages, _engine.EngineName), Theme.Accent);
         }
 
-        public void ApplyBest()
+        public bool ApplyBest()
         {
-            if (AutoLocked) { Status("Self-test rodando: aplicar esta desligado.", Theme.Warn); return; }
+            if (AutoLocked) { Status("Self-test rodando: aplicar esta desligado.", Theme.Warn); return false; }
             var game = GameHook.Current;
             var best = _engine.BestClone();
             var snap = _engine.SnapshotRef;
             if (game == null || best == null || snap == null)
             {
                 Status("Nada para aplicar - rode o AG (F10) antes.", Theme.Warn);
-                return;
+                return false;
             }
 
             if (!ReferenceEquals(snap.GameRef, game))
             {
                 Status("A solucao e de outra partida. Rode o AG de novo.", Theme.Warn);
-                return;
+                return false;
             }
 
             var res = Applier.Apply(game, snap, best);
             Status(res.Message, res.Ok ? Theme.Accent : Theme.Danger);
             Log.Info("Aplicado: " + res.Message);
+            return res.Ok;
         }
 
         // ==================================================================
@@ -373,8 +376,23 @@ namespace MiniMetroGA.UI
             GUI.enabled = game != null && _engine.HasBest;
             if (Widgets.Button("Aplicar a melhor solucao  F11", Theme.Accent2, 34f)) ApplyBest();
             GUI.enabled = true;
-            GUILayout.Label("aplicar mexe so no que mudou: linha igual fica, estacao nova e encaixada com os trens "
-                            + "rodando, e linha que muda de verdade e apagada como o jogador apaga (ninguem some)", Theme.Dim);
+            GUILayout.Label("aplicar reinicia passageiros e lotacao e reconstroi a rede sem atraso herdado", Theme.Dim);
+            GUILayout.Space(6);
+            bool frozen = game != null && StationGrowth.IsFrozen(game.City);
+            GUI.enabled = game != null && !_engine.IsRunning && !AutoLocked;
+            if (Widgets.Button(frozen ? "Liberar novas estacoes" : "Bloquear novas estacoes", frozen ? Theme.Warn : Theme.Card, 30f))
+            {
+                try
+                {
+                    StationGrowth.SetFrozen(game, !frozen);
+                    Status(!frozen ? "Novas estacoes bloqueadas." : "Novas estacoes liberadas.", Theme.Accent2);
+                }
+                catch (Exception e) { Log.Error("StationGrowth: " + e); Status(e.Message, Theme.Danger); }
+            }
+            GUI.enabled = true;
+            GUILayout.Label(frozen ? "BLOQUEADO: o AG considera so as estacoes atuais. Passageiros e calendario continuam."
+                                   : "bloqueie antes de otimizar para testar a rede sem novas estacoes", Theme.Dim);
+            GUILayout.Label("Para observar a mesma solucao sem zerar filas novamente, deixe o modo automatico desligado.", Theme.Dim);
             Widgets.EndCard();
 
             // ---- upgrade da semana ----
@@ -545,10 +563,10 @@ namespace MiniMetroGA.UI
             Widgets.EndCard();
 
             Widgets.BeginCard("Modelo de demanda e simulacao");
+            GUILayout.Label("Ao aplicar: passageiros e lotacao zerados; rede reconstruida sem atraso herdado.", Theme.Dim);
             GUILayout.Label("a demanda vem da tabela de spawn do proprio jogo; 1.00 = o que o jogo faz", Theme.Dim);
             GUILayout.Space(2);
             _cfg.DemandScale = Widgets.SliderRow("Escala de demanda", _cfg.DemandScale, 0.1f, 4f, "{0:N2}x", Theme.Warn);
-            _cfg.CrowdWeight = Widgets.SliderRow("Peso das filas atuais", _cfg.CrowdWeight, 0f, 1f, "{0:N2}", Theme.Warn);
             GUILayout.Space(4);
             _cfg.CapacityFeedback = Widgets.Toggle(_cfg.CapacityFeedback, "lotacao vira espera (2o passe)");
             GUILayout.Label("desligar dobra a velocidade do AG, mas os vagoes deixam de ter efeito no tempo de viagem", Theme.Dim);
@@ -567,7 +585,6 @@ namespace MiniMetroGA.UI
             GUILayout.Label("o nucleo modela as regras do jogo (parada, baldeacao, cruzamentos, estacoes futuras, "
                             + "sentido dos trens de loop, tuneis/pontes)", Theme.Dim);
             _cfg.HorizonDays = Widgets.SliderRow("Horizonte", _cfg.HorizonDays, 0.25f, 7f, "{0:N2} dias", Theme.Accent2);
-            _cfg.UrgencyWeight = Widgets.SliderRow("Urgencia (lotando agora)", _cfg.UrgencyWeight, 0f, 400f, "{0:N0}", Theme.Accent2);
             _cfg.LocalSearchEvery = Widgets.SliderRowInt("Busca local a cada", _cfg.LocalSearchEvery, 0, 200, Theme.Accent2);
             _cfg.NativeThreads = Widgets.SliderRowInt("Threads (0 = todas)", _cfg.NativeThreads, 0, 32, Theme.Accent2);
             _cfg.PlanFutureStations = Widgets.Toggle(_cfg.PlanFutureStations, "planejar para as estacoes que vao nascer");
@@ -580,7 +597,6 @@ namespace MiniMetroGA.UI
             _cfg.CongestionWeight = Widgets.SliderRow("Lotacao de linha", _cfg.CongestionWeight, 0f, 3000f, "{0:N0}", Theme.Danger);
             _cfg.StationLoadWeight = Widgets.SliderRow("Lotacao de estacao", _cfg.StationLoadWeight, 0f, 3000f, "{0:N0}", Theme.Danger);
             _cfg.TrackLengthWeight = Widgets.SliderRow("Custo de trilho", _cfg.TrackLengthWeight, 0f, 0.2f, "{0:N4}", Theme.Danger);
-            _cfg.ChangeWeight = Widgets.SliderRow("Custo de mexer na rede atual", _cfg.ChangeWeight, 0f, 5f, "{0:N2}x", Theme.Danger);
             GUILayout.Label("rede que passa tunel/ponte a mais do que o estoque tem e descartada (o jogo nao deixa desenhar)", Theme.Dim);
             Widgets.EndCard();
 
@@ -843,6 +859,7 @@ namespace MiniMetroGA.UI
         public void Dispose()
         {
             _engine.Dispose();
+            StationGrowth.Restore();
             var game = GameHook.Current;
             if (_lockedByUs && game != null) SafeSetLocked(game, false);
             if (_chartTex != null) UnityEngine.Object.Destroy(_chartTex);

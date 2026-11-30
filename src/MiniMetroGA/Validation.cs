@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using MiniMetroGA.Core;
 using MiniMetroGA.Ga;
+using static MiniMetroGA.Jsonl;
 
 namespace MiniMetroGA
 {
@@ -357,7 +358,7 @@ namespace MiniMetroGA
             }
             sb.Append("]}");
 
-            Append(sb.ToString());
+            Append("validation.jsonl", sb.ToString());
             Log.Info(string.Format("VALIDACAO janela {0}: {1:N0} s, nascidos {2} (modelo {3:N1}), entregues {4} (modelo {5:N1}), {6} linhas medidas",
                 _index, w, spawned, predDemand * w, delivered,
                 predDelivered * Math.Max(0.0, w - predTravel) + drained, _lines.Count));
@@ -480,46 +481,6 @@ namespace MiniMetroGA
             double s = 0;
             foreach (var x in v) s += x;
             return s / v.Count;
-        }
-
-        /// <summary>Numero em JSON sem depender da cultura do sistema (virgula decimal).</summary>
-        private static string Num(double v)
-        {
-            if (double.IsNaN(v) || double.IsInfinity(v)) return "null";
-            long scaled = (long)Math.Round(Math.Abs(v) * 10000.0);
-            long ip = scaled / 10000, fp = scaled % 10000;
-            var sb = new StringBuilder(24);
-            if (v < 0 && scaled != 0) sb.Append('-');
-            sb.Append(ip);
-            if (fp != 0)
-            {
-                sb.Append('.');
-                string f = fp.ToString();
-                for (int i = f.Length; i < 4; i++) sb.Append('0');
-                sb.Append(f.TrimEnd('0'));
-            }
-            return sb.ToString();
-        }
-
-        private static string Dir()
-        {
-            string bin = Path.GetDirectoryName(typeof(ValidationWindow).Assembly.Location);
-            return Path.GetDirectoryName(bin);
-        }
-
-        private static void Append(string line)
-        {
-            try
-            {
-                string path = Path.Combine(Dir(), "validation.jsonl");
-                var bytes = Encoding.UTF8.GetBytes(line + "\n");
-                using (var f = new FileStream(path, FileMode.Append, FileAccess.Write))
-                    f.Write(bytes, 0, bytes.Length);
-            }
-            catch (Exception e)
-            {
-                Log.Warn("VALIDACAO: nao gravou validation.jsonl: " + e.Message);
-            }
         }
 
         /// <summary>Guarda o problema desta janela (problems/last.bin -> val_N.bin) para o mmopt-bench.</summary>

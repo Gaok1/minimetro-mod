@@ -11,6 +11,19 @@
 
 Definidos em `ModBehaviour.cs` (campos estáticos `ToggleKey`, `PauseKey`, ...).
 
+## Bloquear novas estações
+
+Na aba **Controle**, o botão **Bloquear novas estações** suspende a agenda das
+estações futuras na partida atual. Ele vira **Liberar novas estações**, que retoma
+a agenda descontando o tempo em que ficou suspensa. As estações existentes,
+passageiros, demanda e calendário continuam funcionando. O otimizador recebe
+apenas estações atuais enquanto o bloqueio estiver ligado.
+
+Para avaliar uma solução, bloqueie, otimize, aplique uma vez e retome o jogo.
+Mantenha o modo automático desligado: reaplicar a solução reinicia as filas e
+interrompe a observação. O botão fica indisponível durante a otimização e quando
+o self-test está no controle. As opções equivalentes para testes estão no README.
+
 ## Overlay (`UI/Hud.cs`)
 
 Barra sempre visível no canto inferior esquerdo, independente do painel:

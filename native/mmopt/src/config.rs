@@ -63,6 +63,25 @@ pub struct Config {
     /// Multiplica o custo de mexer na rede atual (desmontar linha, tirar trem;
     /// ver change.rs). 0 = o AG troca a rede inteira por qualquer ganho.
     pub change_weight: f32,
+    /// Multiplica a parte do custo de mexer que e o transitorio de linha
+    /// desmontada: o cronometro de lotacao que as estacoes dela gastam ate a
+    /// linha nova ter trem (change.rs). 0 = so o custo em passageiro-segundo.
+    pub transient_weight: f32,
+    /// Cada aplicacao reinicia passageiros e estado operacional.
+    pub fresh_start: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Config;
+
+    #[test]
+    fn fresh_start_is_appended_to_config_vector() {
+        let mut v = vec![f64::NAN; 38];
+        v[37] = 1.0;
+        assert!(Config::from_vector(&v).fresh_start);
+        assert!(!Config::from_vector(&v[..37]).fresh_start);
+    }
 }
 
 impl Default for Config {
@@ -104,6 +123,8 @@ impl Default for Config {
             persist_days: 7.0,
             time_budget_ms: 0.0,
             change_weight: 1.0,
+            transient_weight: 1.0,
+            fresh_start: false, // compatibilidade com experimentos antigos offline
         }
     }
 }
@@ -172,6 +193,8 @@ impl Config {
         set!(33, persist_days, f32);
         set!(34, time_budget_ms, f64);
         set!(35, change_weight, f32);
+        set!(36, transient_weight, f32);
+        set!(37, fresh_start, bool);
         c.sanitize();
         c
     }
@@ -189,6 +212,7 @@ impl Config {
         self.demand_scale = self.demand_scale.max(0.0);
         self.persist_days = self.persist_days.clamp(0.5, 28.0);
         self.change_weight = self.change_weight.clamp(0.0, 100.0);
+        self.transient_weight = self.transient_weight.clamp(0.0, 100.0);
     }
 
     pub fn thread_count(&self) -> usize {

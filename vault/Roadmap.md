@@ -1,23 +1,49 @@
 # Roadmap
 
+## Prioridade atual — versão acadêmica
+
+O plano vigente é [[Escopo acadêmico]]. As listas abaixo são histórico da
+versão dinâmica e não são requisitos para a entrega da faculdade.
+
+- [x] Desconsiderar filas herdadas no cálculo e reiniciar passageiros, lotação e
+      rede ao aplicar, liberando a frota imediatamente.
+- [ ] Reduzir os demais dados do snapshot ao modelo estático proposto.
+- [ ] Reduzir genoma e fitness para otimização estática de rotas.
+- [ ] Simplificar UI e aplicação manual; retirar automação e upgrades.
+- [ ] Comparar AG com referência gulosa no mesmo snapshot e registrar resultados.
+
 ## Validação pendente
 
 - [x] A UI desenha. Confirmado por screenshot em 2026-08-20, com
       `output_log.txt` em zero exceções. Ver [[Diário de decisões]].
 - [x] Aplicar constrói linhas de verdade (o log registrou várias aplicações
       bem-sucedidas numa partida do jogador).
-- [ ] Rodar o AG numa partida real e conferir que `Snapshot.Capture` lê estações,
-      linhas e orçamento corretamente (a aba **Rede** mostra tudo).
-- [ ] Conferir se a rede aplicada bate com o preview da aba **Rede**.
-- [ ] Testar vagões numa cidade que já ofereceu vagão (`Vagões > 0` no cartão de
-      inventário). Até agora só houve teste com `0 / 0`.
-- [ ] Aplicar uma solução e confirmar que as linhas saem como no preview.
+- [x] Rodar o AG numa partida real e conferir que `Snapshot.Capture` lê estações,
+      linhas e orçamento corretamente. O self-test faz isso a cada rodada, e a
+      [[Validação do modelo]] conferiu comprimento de trilho, ciclo e lotação
+      lidos do jogo.
+- [x] Conferir se a rede aplicada bate com o genoma. O `Applier` relê cada
+      linha depois de desenhar ou editar e redesenha se não bateu (Londres,
+      2026-09-24: 9 de 9 edições por gesto bateram).
+- [x] Testar vagões numa cidade que já ofereceu vagão: Londres, self-test de
+      2026-09-25 e 2026-09-27 (`vagoes +8/8`, vagões movidos entre linhas).
 - [x] Calibrar o modelo contra o jogo. Feito em [[Validação do modelo]]: demanda,
       vazão, comprimento de trilho, ciclo e lotação batem com o medido na partida.
-- [ ] Calibrar o **risco de estação estourar** em regime: nas rodadas feitas quase
-      não houve estouro para comparar. Precisa de janelas mais longas no fim de
-      jogo (e, de preferência, apply incremental, para não medir o transiente).
-- [ ] Testar em cidade com rio (Londres) para validar a detecção de travessia.
+- [ ] Calibrar o **risco de estação estourar**. Desde 2026-09-27 o self-test
+      mede isso em todo game over e em todo "alarme" (estação com o cronômetro
+      de lotação passando da metade): em que posição do risco previsto ela
+      estava. Primeiras 6 partidas: o game over entre 1º e 33º de 33 a 45
+      estações, 3 de 32 alarmes no top 3. O modelo quase não ordena quem está
+      para estourar. Ver [[Validação do modelo]].
+- [ ] **Fila atual escoa pela folga somada das linhas.** A autópsia de
+      2026-09-27 (semente 22) achou uma estação com 7 a 9 trens passando e a
+      fila subindo de 10 para 23, prevista em 0% do tempo acima da capacidade.
+      Em `station_risk` o `bl_drain` escoa pela folga de todas as linhas que
+      embarcam ali (`spare`), mas o passageiro só sobe na linha que leva à
+      forma dele; se essa vem cheia, ele fica. A folga precisa ser por destino
+      (ou pelo menos pela linha que o roteamento escolheu).
+- [x] Testar em cidade com rio (Londres) para validar a detecção de travessia:
+      toda aplicação loga "travessias N (modelo N)" e elas batem.
 
 ## Melhorias no algoritmo
 
@@ -36,14 +62,16 @@
 - [x] **Chegar a 1000 passageiros em Londres** no self-test: 1064, semana 7
       (2026-09-25), depois de a aplicação esperar a rede assentar. Ver
       [[Diário de decisões]].
-- [ ] **Edição que precisa de travessia temporária.** Num arrasto de trecho o
-      link antigo fica `IsPendingMothball` e só devolve a travessia quando os
-      trens saem dele. Encaixar estação num trecho que cruza o rio, com um dos
-      trechos novos também cruzando, precisa de uma travessia **livre durante a
-      edição**, mesmo que a rede final caiba no estoque. Com 0 livres o jogo
-      recusa e o `Applier` redesenha a linha (Londres, 2026-09-25: `queria
-      2-8-1-0-15-19-27`, 0 travessias livres). `change.rs` deveria cobrar essa
-      edição como redesenho quando não há travessia livre.
+- [x] **Edição que precisa de travessia temporária.** Encaixar estação num
+      trecho que cruza o rio, com um dos trechos novos também cruzando, foi
+      recusado com 0 travessias livres (Londres, 2026-09-25: `queria
+      2-8-1-0-15-19-27`) e o `Applier` redesenhou a linha. Desde 2026-09-27
+      `change.rs` cobra essa edição como redesenho (com o transitório). A
+      hipótese de que o link antigo segura a travessia até os trens saírem
+      não confere com o decompilado: `HandleLinkTouchBegan` marca o link
+      `IsPendingMothball` antes de criar os novos, e isso já devolve a
+      travessia. A regra ficou a observada; o mecanismo exato (provavelmente
+      o trecho novo enquanto o dedo anda) ainda não foi visto no jogo.
 - [ ] **Passar da semana 7 em Londres.** A rodada de 1064 morreu depois de uma
       pendência travada (corrigida) seguida de três rodadas redesenhando 3 a 4
       linhas. Se o redesenho em massa continuar no fim de jogo, o custo de mexer
@@ -97,6 +125,29 @@
 - [x] Teste offline do avaliador: `mmopt-bench` (sintético ou o
       `problems/last.bin` gravado pelo mod).
 - [x] Teste de ponta a ponta sem mão humana: `MINIMETROGA_SELFTEST=london`.
+- [x] **Semente fixa no self-test e comparação justa entre configurações.**
+      Com o mesmo código, Londres deu 727 e 1064 em partidas diferentes: a
+      cidade sorteia estações outras a cada partida, e uma partida por
+      configuração não separa efeito de sorte.
+      - `MINIMETROGA_SELFTEST_SEED` (2026-09-27): o self-test abre a cidade
+        como o desafio diário (`DailyChallengeScreen.Play`: um `Randomator`
+        para `City` e `Game`). Com ele saem o `CityPlanner` (lugar, forma e
+        hora das estações), o `StationSchedule` (spawn) e a `NewAssetScreen`
+        (ofertas). Conferido: semente 11 duas vezes deu o mesmo mapa
+        (`74369843`, 54 estações) e as mesmas 7 ofertas; semente 12, outro
+        mapa. Sobra aleatoriedade fora dela (`RXRandom` e `UnityEngine.Random`
+        em detalhes de passageiro, e o AG com orçamento de tempo em várias
+        threads), então a mesma semente ainda varia um pouco.
+      - Protocolo: `tools/selftest/batch.sh` roda as mesmas sementes para cada
+        configuração, alternando; `tools/selftest/summary.py` mostra placar e
+        semana por semente, a média e a diferença pareada.
+      - **A partida continua, não zera.** O teste principal carrega as decisões
+        passadas e o acúmulo (fila, estação cheia, trem em trânsito), porque é
+        isso que dá o game over, e todos os bugs de 2026-09-25 (redesenho em
+        massa, frota presa, trem sem locomotiva, travessia presa no link
+        antigo) só apareceram com histórico. Zerar a cada rede melhor mediria
+        outra coisa (se a rede que o modelo acha melhor é melhor mesmo), e isso
+        o modo de validação já mede (ver [[Validação do modelo]]).
 - [ ] Verificar o mod contra uma atualização do jogo: os nomes de campo usados por
       reflexão (`Main.controller`, `GameController.game`, `City.stations`) são o
       ponto frágil. Ver [[Engenharia reversa - API do Mini Metro]].

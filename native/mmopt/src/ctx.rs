@@ -51,7 +51,21 @@ pub struct Ctx {
 }
 
 impl Ctx {
-    pub fn new(p: Problem, cfg: Config) -> Ctx {
+    pub fn new(mut p: Problem, mut cfg: Config) -> Ctx {
+        if cfg.fresh_start {
+            for st in &mut p.stations {
+                st.waiting.clear();
+                st.timer = 0.0;
+                st.service = 1.0;
+            }
+            for route in &mut p.current {
+                route.onboard = 0;
+            }
+            cfg.crowd_weight = 0.0;
+            cfg.urgency_weight = 0.0;
+            cfg.change_weight = 0.0;
+            cfg.transient_weight = 0.0;
+        }
         let d = Derived::new(&p);
         let speed = if cfg.speed_override > 0.0 { cfg.speed_override } else { p.params.speed.max(1.0) };
         let max_lines = {

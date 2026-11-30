@@ -45,6 +45,7 @@ namespace MiniMetroGA
             try
             {
                 GameHook.Refresh();
+                StationGrowth.Tick(GameHook.Current);
 
                 // O indice do chip acompanha a ordem dos atalhos no Hud.
                 if (Input.GetKeyDown(ToggleKey))
@@ -75,9 +76,6 @@ namespace MiniMetroGA
                 _window.Tick();
                 _hud.Tick();
                 if (_selfTest != null) _selfTest.Tick();
-
-                // frota que ficou esperando o estoque (trem apagado ainda chegando)
-                Applier.Tick(GameHook.Current);
 
                 // upgrade da semana: com o self-test quem chama e ele; senao o
                 // painel decide se so recomenda ou tambem escolhe

@@ -1,5 +1,10 @@
 # Aplicação da solução no jogo
 
+> Atualização 2026-10-13: a aplicação agora remove toda a rede, zera passageiros,
+> cronômetros e efeitos de superlotação e reconstrói imediatamente (`FreshStart`
+> + `Applier`). O fitness ignora filas herdadas e custo de transição. A descrição
+> incremental e os resultados abaixo são históricos; ver [[Escopo acadêmico]].
+
 Traduzir o melhor genoma em linhas de verdade é onde um mod normalmente quebra o
 save. A decisão que evita isso:
 
@@ -30,12 +35,15 @@ Casa cada linha atual com uma rota do genoma (mesma regra de
 |---|---|---|
 | Rota **igual** (a menos de sentido e rotação do loop) | nada | 0 |
 | Rota atual é **subsequência** da nova (só ganha estações, mesmo tipo de linha) | estica a ponta pelo terminal e encaixa no meio arrastando o trecho; trens seguem rodando | 20 pax·s por estação |
-| Qualquer outra mudança | `Line.Mothball` (como o jogador apaga: os trens terminam o trecho e **desembarcam** na próxima estação) e a linha nova é desenhada | 300 pax·s + 25 por passageiro a bordo |
+| Qualquer outra mudança | `Line.Mothball` (como o jogador apaga: os trens terminam o trecho e **desembarcam** na próxima estação) e a linha nova é desenhada | 300 pax·s + 25 por passageiro a bordo, mais o **transitório**: o cronômetro de lotação que as estações dela gastam até a linha nova ter trem |
+| Só ganha estações, mas encaixa num trecho que cruza água com trecho novo cruzando e não há túnel livre | o jogo recusa o gesto e a linha é redesenhada | como redesenhar |
 | Trem tirado de linha que fica | o "arrastar o trem" do jogo: desembarca antes de mudar | 60 pax·s + 25 por passageiro dele |
 
 O custo em passageiro·segundo vira fitness dividido pelo horizonte (mesma
-unidade do custo de viagem). `GaConfig.ChangeWeight` multiplica (0 = o AG troca
-a rede inteira por qualquer ganho).
+unidade do custo de viagem); o transitório já sai na unidade da lotação de
+estação (ver [[Núcleo nativo (Rust)]]). `GaConfig.ChangeWeight` multiplica tudo
+(0 = o AG troca a rede inteira por qualquer ganho) e `TransientWeight` só o
+transitório.
 
 Ordem: (1) apaga as linhas que não ficam — libera linha e travessia antes de
 desenhar; (2) edita as que só ganham estações; (3) desenha as novas; (4) frota.
