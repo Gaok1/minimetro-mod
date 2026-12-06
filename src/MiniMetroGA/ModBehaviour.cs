@@ -15,6 +15,7 @@ namespace MiniMetroGA
         public static KeyCode PauseKey = KeyCode.F9;
         public static KeyCode SolveKey = KeyCode.F10;
         public static KeyCode ApplyKey = KeyCode.F11;
+        public static KeyCode StationKey = KeyCode.F7;
 
         private GaWindow _window;
         private Hud _hud;
@@ -42,6 +43,7 @@ namespace MiniMetroGA
                 if (Input.GetKeyDown(PauseKey)) { _hud.FlashKey(1); _window.TogglePause(); }
                 if (Input.GetKeyDown(SolveKey)) { _hud.FlashKey(2); _window.StartSolve(); }
                 if (Input.GetKeyDown(ApplyKey)) { _hud.FlashKey(3); _window.ApplyBest(); }
+                if (Input.GetKeyDown(StationKey)) { _hud.FlashKey(4); _window.ForceStations(1); }
 
                 _window.Tick();
                 _hud.Tick();

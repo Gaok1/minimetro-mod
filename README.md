@@ -24,12 +24,15 @@ organização do código em [Arquitetura do mod](vault/Arquitetura%20do%20mod.md
 | F9 | pausa/retoma o jogo |
 | F10 | captura o snapshot e roda o AG |
 | F11 | aplica a melhor solução |
+| F7 | abre agora a próxima estação agendada |
 
 No painel:
 
 - **Novas estações: Pausar / Deixar surgir** liga e desliga o surgimento de
   estações a qualquer momento (F10 pausa sozinho). Ao deixar surgir, cada
-  estação abre com o tempo que faltava para ela.
+  estação abre com o tempo que faltava para ela. **Forçar próxima (F7) / +5**
+  antecipa as próximas estações da agenda do jogo, mesmo com o surgimento
+  pausado, para não esperar dias de jogo.
 - **Upgrade da semana** roda o AG para cada escolha (vagão/baldeação, linha,
   túnel/ponte, todas com a locomotiva da semana) e recomenda a de melhor fitness.
 - **Parâmetros** expõe população, gerações, taxa de mutação, semente e o

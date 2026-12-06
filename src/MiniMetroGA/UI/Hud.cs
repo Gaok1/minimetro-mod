@@ -38,6 +38,7 @@ namespace MiniMetroGA.UI
             new Chip { Key = "F9",  Label = "pausar" },
             new Chip { Key = "F10", Label = "otimizar" },
             new Chip { Key = "F11", Label = "aplicar" },
+            new Chip { Key = "F7",  Label = "estacao" },
         };
 
         private struct Toast

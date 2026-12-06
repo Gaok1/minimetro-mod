@@ -319,8 +319,32 @@ namespace MiniMetroGA.UI
             }
             GUI.enabled = true;
             GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUI.enabled = game != null && !running;
+            if (Widgets.Button("Forcar proxima (F7)", Theme.Card, 30f)) ForceStations(1);
+            if (Widgets.Button("Forcar +5", Theme.Card, 30f)) ForceStations(5);
+            GUI.enabled = true;
+            GUILayout.EndHorizontal();
             GUILayout.Label("Otimizar (F10) pausa as estacoes sozinho, para o mapa ficar o do snapshot.", Theme.Dim);
+            GUILayout.Label("Forcar abre agora as proximas estacoes da agenda do jogo, mesmo pausadas.", Theme.Dim);
             Widgets.EndCard();
+        }
+
+        /// <summary>Antecipa as proximas estacoes agendadas (botoes e F7).</summary>
+        public void ForceStations(int count)
+        {
+            var game = GameHook.Current;
+            if (game == null) { Status("Abra uma partida primeiro.", Theme.Warn); return; }
+            if (Session.IsRunning || Session.StudyRunning) { Status("Espere o AG terminar para mudar o mapa.", Theme.Warn); return; }
+            int n;
+            try { n = StationFreeze.ForceNext(game, count); }
+            catch (Exception e) { Log.Error("ForceNext: " + e); Status(e.Message, Theme.Danger); return; }
+            if (n == 0) { Status("Nao ha mais estacoes agendadas nesta cidade.", Theme.Warn); return; }
+            string msg = n + (n == 1 ? " estacao antecipada" : " estacoes antecipadas");
+            if (Session.Scenario != null) msg += "; o snapshot ficou velho, rode F10 de novo";
+            if (SafeIsPaused(game)) msg +=" (abrem quando o jogo voltar)";
+            Status(msg + ".", Theme.Accent2);
+            if (Hud != null) Hud.Say(msg, Theme.Accent2);
         }
 
         private void DrawSnapshotCard()
