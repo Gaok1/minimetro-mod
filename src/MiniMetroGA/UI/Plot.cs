@@ -12,12 +12,14 @@ namespace MiniMetroGA.UI
     /// </summary>
     public static class Plot
     {
-        public static readonly Color32 Bg = new Color32(24, 26, 32, 235);
-        public static readonly Color32 Grid = new Color32(52, 56, 66, 255);
-        public static readonly Color32 BestColor = new Color32(90, 220, 140, 255);
-        public static readonly Color32 AvgColor = new Color32(240, 170, 70, 255);
-        public static readonly Color32 StationColor = new Color32(225, 228, 235, 255);
-        public static readonly Color32 DeadStation = new Color32(200, 70, 70, 255);
+        // papel claro e estacoes de anel grafite, como o mapa do jogo
+        public static readonly Color32 Bg = new Color32(246, 244, 239, 255);
+        public static readonly Color32 Grid = new Color32(228, 225, 218, 255);
+        public static readonly Color32 BestColor = new Color32(51, 158, 84, 255);
+        public static readonly Color32 AvgColor = new Color32(237, 143, 18, 255);
+        public static readonly Color32 StationColor = new Color32(44, 44, 44, 255);
+        public static readonly Color32 StationFill = new Color32(255, 255, 255, 255);
+        public static readonly Color32 DeadStation = new Color32(219, 56, 43, 255);
 
         /// <summary>Paleta parecida com a do jogo, para as linhas do preview.</summary>
         public static readonly Color32[] LinePalette =
@@ -201,7 +203,7 @@ namespace MiniMetroGA.UI
                     {
                         var a = map(route[k]);
                         var b = map(route[k + 1]);
-                        Seg(a.x, a.y, b.x, b.y, col, 2);
+                        Seg(a.x, a.y, b.x, b.y, col, 3);
                     }
                 }
             }
@@ -209,7 +211,9 @@ namespace MiniMetroGA.UI
             for (int i = 0; i < prob.N; i++)
             {
                 var p = map(i);
-                Dot(p.x, p.y, prob.Shape[i] >= 3 ? 3 : 2, served[i] ? StationColor : DeadStation);
+                int rad = prob.Shape[i] >= 3 ? 5 : 4;
+                Dot(p.x, p.y, rad, served[i] ? StationColor : DeadStation);
+                Dot(p.x, p.y, rad - 2, StationFill);
             }
 
             End(tex);

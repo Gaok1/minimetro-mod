@@ -26,6 +26,7 @@ namespace MiniMetroGA
             _capture = Control.AutoCapture.TryCreate();
             _hud = new Hud();
             _window = new GaWindow { Visible = true, Hud = _hud };
+            _hud.OnChip = OnChip;
             _hud.Say("MiniMetroGA " + ModInfo.Version + " carregado", UI.Theme.Accent);
             Log.Info("UI pronta. " + ToggleKey + " abre/fecha o painel.");
         }
@@ -51,6 +52,19 @@ namespace MiniMetroGA
             catch (Exception e)
             {
                 Log.Error("Update: " + e);
+            }
+        }
+
+        /// <summary>Clique nos botoes do canto: mesma acao da tecla de mesmo indice.</summary>
+        private void OnChip(int index)
+        {
+            switch (index)
+            {
+                case 0: _window.Visible = !_window.Visible; break;
+                case 1: _window.TogglePause(); break;
+                case 2: _window.StartSolve(); break;
+                case 3: _window.ApplyBest(); break;
+                case 4: _window.ForceStations(1); break;
             }
         }
 

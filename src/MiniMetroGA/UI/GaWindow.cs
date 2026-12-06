@@ -94,7 +94,8 @@ namespace MiniMetroGA.UI
             // com o mouse sobre o painel, um clique nao pode virar traco de linha no mapa
             if (game != null)
             {
-                bool over = Visible && _rect.Contains(new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y));
+                var mouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+                bool over = (Visible && _rect.Contains(mouse)) || (Hud != null && Hud.Contains(mouse));
                 if (over != _lockedByUs) { SafeSetLocked(game, over); _lockedByUs = over; }
             }
 
@@ -144,9 +145,11 @@ namespace MiniMetroGA.UI
         private void DrawWindow(int id)
         {
             var full = new Rect(0f, 0f, _rect.width, _rect.height);
-            Theme.Fill(full, Theme.Bg);
-            Theme.Fill(new Rect(0f, 0f, _rect.width, 3f), Theme.Accent);
-            Theme.Frame(full, new Color(1f, 1f, 1f, 0.12f));
+            if (Event.current.type == EventType.Repaint)
+            {
+                Theme.Panel(new Rect(1f, 1f, _rect.width - 2f, _rect.height - 2f), 12f, Theme.Bg, Theme.Edge);
+                Theme.LineStripes(new Rect(14f, 5f, _rect.width - 28f, 3f));
+            }
 
             if (_drawError != null) { DrawErrorState(); return; }
             try
@@ -168,10 +171,12 @@ namespace MiniMetroGA.UI
         private void DrawBody()
         {
             var game = GameHook.Current;
+            GUILayout.Space(4);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("OTIMIZADOR GENETICO", Theme.Title);
+            GUILayout.Label("Otimizador genetico", Theme.Title);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("X", Theme.Btn, GUILayout.Width(26), GUILayout.Height(20))) Visible = false;
+            var close = GUILayoutUtility.GetRect(24f, 24f, GUILayout.Width(24), GUILayout.Height(24));
+            if (Widgets.RoundButton(close, "x", Theme.Text, Color.white, Theme.Text)) Visible = false;
             GUILayout.EndHorizontal();
             GUILayout.Label(game == null ? "sem partida ativa" : Header(game), Theme.Dim);
             GUILayout.Space(4);
@@ -193,14 +198,13 @@ namespace MiniMetroGA.UI
             _contentH[_tab] = Widgets.EndScroll(_contentH[_tab]);
 
             GUILayout.Space(4);
-            var bar = GUILayoutUtility.GetRect(10f, 22f, GUILayout.ExpandWidth(true));
-            Theme.Fill(bar, Theme.CardAlt);
-            Theme.Fill(new Rect(bar.x, bar.y, 3f, bar.height), _statusColor);
-            var st = Theme.Mono;
-            var prev = st.normal.textColor;
-            st.normal.textColor = _statusColor;
-            GUI.Label(new Rect(bar.x + 8f, bar.y, bar.width - 12f, bar.height), _status, st);
-            st.normal.textColor = prev;
+            var bar = GUILayoutUtility.GetRect(10f, 24f, GUILayout.ExpandWidth(true));
+            if (Event.current.type == EventType.Repaint)
+            {
+                Theme.Panel(bar, 12f, Theme.Card, Theme.Edge);
+                Theme.Station(new Vector2(bar.x + 13f, bar.center.y), 11f, 2.5f, _statusColor, _statusColor);
+            }
+            GUI.Label(new Rect(bar.x + 24f, bar.y + 1f, bar.width - 30f, bar.height), _status, Theme.Mono);
         }
 
         // ------------------------------------------------------------------
@@ -385,7 +389,7 @@ namespace MiniMetroGA.UI
             {
                 var cr = GUILayoutUtility.GetRect(10f, ChartH, GUILayout.ExpandWidth(true));
                 Theme.Blit(cr, _chartTex, Color.white);
-                Theme.Frame(cr, new Color(1f, 1f, 1f, 0.10f));
+                Theme.Frame(cr, Theme.Edge);
             }
             _logScale = Widgets.Toggle(_logScale, "escala logaritmica");
             GUILayout.Label("verde = melhor rede valida    laranja = media das redes validas", Theme.Dim);
@@ -463,7 +467,7 @@ namespace MiniMetroGA.UI
             {
                 var r = GUILayoutUtility.GetRect(10f, NetH, GUILayout.ExpandWidth(true));
                 Theme.Blit(r, _netTex, Color.white, ScaleMode.ScaleToFit);
-                Theme.Frame(r, new Color(1f, 1f, 1f, 0.10f));
+                Theme.Frame(r, Theme.Edge);
             }
             GUILayout.Label("pontos vermelhos = estacoes fora de todas as linhas", Theme.Dim);
             if (net != null)
@@ -555,7 +559,7 @@ namespace MiniMetroGA.UI
 
             if (e.type == EventType.Repaint)
                 for (int i = 0; i < 3; i++)
-                    Theme.Fill(new Rect(grip.x + 4f + i * 4f, grip.yMax - 4f - i * 4f, 3f, 3f), new Color(1f, 1f, 1f, 0.30f));
+                    Theme.Circle(new Rect(grip.x + 3f + i * 4f, grip.yMax - 6f - i * 4f, 3.5f, 3.5f), Theme.TextDim);
         }
 
         private static string Header(Game game)

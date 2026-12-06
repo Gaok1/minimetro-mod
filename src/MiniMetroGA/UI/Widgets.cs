@@ -86,14 +86,13 @@ namespace MiniMetroGA.UI
                 float t = Mathf.Approximately(max, min) ? 0f : Mathf.Clamp01((value - min) / (max - min));
                 float cy = r.y + r.height * 0.5f;
 
-                Theme.Fill(new Rect(r.x, cy - 2f, r.width, 4f), Theme.Track);
-                Theme.Fill(new Rect(r.x, cy - 2f, r.width * t, 4f), fill);
+                // trilho de linha de metro, com a estacao como cursor
+                Theme.RoundRect(new Rect(r.x, cy - 2.5f, r.width, 5f), 2.5f, Theme.Track);
+                if (r.width * t >= 5f) Theme.RoundRect(new Rect(r.x, cy - 2.5f, r.width * t, 5f), 2.5f, fill);
 
                 bool hot = _hotSlider == key;
-                float knob = hot ? 13f : 11f;
-                var knobRect = new Rect(r.x + r.width * t - knob * 0.5f, cy - knob * 0.5f, knob, knob);
-                Theme.Fill(knobRect, hot ? Color.white : fill, Theme.Soft);
-                Theme.Frame(knobRect, new Color(0f, 0f, 0f, 0.45f));
+                float knob = hot ? 16f : 14f;
+                Theme.Station(new Vector2(r.x + r.width * t, cy), knob, 3f, Theme.Text, hot ? fill : Color.white);
             }
 
             return Mathf.Clamp(value, Mathf.Min(min, max), Mathf.Max(min, max));
@@ -141,8 +140,11 @@ namespace MiniMetroGA.UI
         // ==================================================================
         public static void Bar(Rect r, float t, Color fill, string caption = null)
         {
-            Theme.Fill(r, Theme.Track);
-            Theme.Fill(new Rect(r.x, r.y, r.width * Mathf.Clamp01(t), r.height), fill);
+            float rad = r.height * 0.5f;
+            Theme.RoundRect(r, rad, Theme.Track);
+            float w = r.width * Mathf.Clamp01(t);
+            if (w >= r.height) Theme.RoundRect(new Rect(r.x, r.y, w, r.height), rad, fill);
+            else if (w > 0f) Theme.Fill(new Rect(r.x + rad * 0.5f, r.y, w, r.height), fill);
             if (caption != null) GUI.Label(r, caption, Theme.Center);
         }
 
@@ -159,16 +161,54 @@ namespace MiniMetroGA.UI
         // ==================================================================
         // Botoes e abas
         // ==================================================================
+        /// <summary>
+        /// Botao arredondado. Tinta neutra (Card/CardAlt) vira botao claro de
+        /// texto grafite com contorno; qualquer outra vira botao na cor da linha,
+        /// texto branco. Continua sendo o GUILayout.Button do IMGUI (respeita
+        /// GUI.enabled), so com estilo e fundo proprios.
+        /// </summary>
         public static bool Button(string text, Color tint, float height = 28f, params GUILayoutOption[] opts)
         {
+            bool neutral = Theme.IsNeutral(tint);
             var old = GUI.backgroundColor;
-            GUI.backgroundColor = tint;
             var all = new GUILayoutOption[opts.Length + 1];
             all[0] = GUILayout.Height(height);
             for (int i = 0; i < opts.Length; i++) all[i + 1] = opts[i];
-            bool hit = GUILayout.Button(text, Theme.Btn, all);
+
+            var style = neutral ? Theme.Btn : Theme.BtnInk;
+            var r = GUILayoutUtility.GetRect(new GUIContent(text), style, all);
+            if (neutral && Event.current.type == EventType.Repaint)
+            {
+                // contorno: o mesmo fundo 1px maior, em cinza, por baixo
+                GUI.backgroundColor = GUI.enabled ? Theme.Edge : Theme.CardAlt;
+                style.Draw(new Rect(r.x - 1f, r.y - 1f, r.width + 2f, r.height + 2f), GUIContent.none, false, false, false, false);
+            }
+            GUI.backgroundColor = neutral ? Theme.Card : tint;
+            bool hit = GUI.Button(r, text, style);
             GUI.backgroundColor = old;
             return hit;
+        }
+
+        /// <summary>Botao redondo (como os do jogo) com um simbolo curto no meio.</summary>
+        public static bool RoundButton(Rect r, string glyph, Color ring, Color fill, Color ink)
+        {
+            var e = Event.current;
+            bool hover = r.Contains(e.mousePosition);
+            if (e.type == EventType.Repaint)
+            {
+                Theme.Station(r.center, r.width, 2f, ring, hover ? Color.Lerp(fill, ring, 0.15f) : fill);
+                var st = Theme.Chip;
+                var prev = st.normal.textColor;
+                st.normal.textColor = ink;
+                GUI.Label(r, glyph, st);
+                st.normal.textColor = prev;
+            }
+            else if (e.type == EventType.MouseDown && e.button == 0 && hover && GUI.enabled)
+            {
+                e.Use();
+                return true;
+            }
+            return false;
         }
 
         /// <summary>Barra de abas desenhada na mao: a do IMGUI (Toolbar) funcionaria,
@@ -187,13 +227,17 @@ namespace MiniMetroGA.UI
 
                 if (e.type == EventType.Repaint)
                 {
-                    Theme.Fill(cell, active ? Theme.Card : (hover ? Theme.CardAlt : new Color(0f, 0f, 0f, 0.25f)));
-                    if (active)
-                        Theme.Fill(new Rect(cell.x, cell.yMax - 2f, cell.width, 2f), Theme.Accent);
+                    // cada aba e uma linha do metro: a ativa ganha o trilho grosso e a estacao cheia
+                    var line = Theme.Lines[i % Theme.Lines.Length];
+                    if (active || hover) Theme.RoundRect(cell, 6f, active ? Theme.Card : Theme.CardAlt);
+                    float th = active ? 4f : 2f;
+                    Theme.RoundRect(new Rect(cell.x + 8f, cell.yMax - th - 1f, cell.width - 16f, th), th * 0.5f, active ? line : Theme.Track);
+                    var dot = new Vector2(cell.x + 14f, cell.center.y - 1f);
+                    Theme.Station(dot, 10f, 2.5f, line, active ? line : Color.white);
                     var st = Theme.Center;
                     var prev = st.normal.textColor;
                     st.normal.textColor = active ? Theme.Text : Theme.TextDim;
-                    GUI.Label(cell, labels[i], st);
+                    GUI.Label(new Rect(cell.x + 12f, cell.y, cell.width - 12f, cell.height - 2f), labels[i], st);
                     st.normal.textColor = prev;
                 }
                 else if (e.type == EventType.MouseDown && e.button == 0 && cell.Contains(e.mousePosition))
@@ -230,8 +274,8 @@ namespace MiniMetroGA.UI
                 float frac = viewport.height / contentHeight;
                 float barH = Mathf.Max(24f, viewport.height * frac);
                 float y = viewport.y + (viewport.height - barH) * (scroll / maxScroll);
-                Theme.Fill(new Rect(viewport.xMax - 4f, viewport.y, 3f, viewport.height), new Color(1f, 1f, 1f, 0.06f));
-                Theme.Fill(new Rect(viewport.xMax - 4f, y, 3f, barH), new Color(1f, 1f, 1f, 0.28f));
+                Theme.RoundRect(new Rect(viewport.xMax - 5f, viewport.y, 4f, viewport.height), 2f, Theme.CardAlt);
+                Theme.RoundRect(new Rect(viewport.xMax - 5f, y, 4f, barH), 2f, Theme.Track);
             }
 
             GUI.BeginGroup(viewport);
@@ -262,7 +306,7 @@ namespace MiniMetroGA.UI
             GUI.backgroundColor = Theme.Card;
             GUILayout.BeginVertical(Theme.Card9);
             GUI.backgroundColor = old;
-            if (title != null) GUILayout.Label(title, Theme.Header);
+            if (title != null) GUILayout.Label(title.ToUpperInvariant(), Theme.Header);
         }
 
         public static void EndCard()
@@ -300,15 +344,11 @@ namespace MiniMetroGA.UI
 
             if (e.type == EventType.Repaint)
             {
+                // estacao: vazia (anel) desligada, cheia na cor da linha ligada
                 bool hover = row.Contains(e.mousePosition);
-                Theme.Fill(box, value ? Theme.Accent : (hover ? Theme.Track : Theme.CardAlt));
-                Theme.Frame(box, value ? Theme.Accent : Theme.Track);
-                if (value)
-                {
-                    // "check" simplificado: dois tracos grossos
-                    Theme.Fill(new Rect(box.x + 3f, box.y + 7f, 4f, 2f), Theme.Bg);
-                    Theme.Fill(new Rect(box.x + 6f, box.y + 4f, 2f, 6f), Theme.Bg);
-                }
+                Theme.Station(box.center, 15f, 2.5f, value ? Theme.Accent : (hover ? Theme.Text : Theme.TextDim),
+                    value ? Theme.Accent : Color.white);
+                if (value) Theme.Circle(new Rect(box.center.x - 3f, box.center.y - 3f, 6f, 6f), Color.white);
                 GUI.Label(new Rect(row.x + 20f, row.y, row.width - 20f, row.height), label,
                     value ? Theme.Label : Theme.Dim);
             }
