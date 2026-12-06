@@ -7,10 +7,14 @@ versão dinâmica e não são requisitos para a entrega da faculdade.
 
 - [x] Desconsiderar filas herdadas no cálculo e reiniciar passageiros, lotação e
       rede ao aplicar, liberando a frota imediatamente.
-- [ ] Reduzir os demais dados do snapshot ao modelo estático proposto.
-- [ ] Reduzir genoma e fitness para otimização estática de rotas.
-- [ ] Simplificar UI e aplicação manual; retirar automação e upgrades.
-- [ ] Comparar AG com referência gulosa no mesmo snapshot e registrar resultados.
+- [x] Reduzir o snapshot ao modelo estático (2026-12-06), com a demanda pela
+      taxa prevista do jogo e o mapa congelado durante o teste.
+- [x] Reduzir genoma e fitness para otimização estática de rotas (`src/Optimizer`).
+- [x] Simplificar UI e aplicação manual; automação, upgrades e núcleo Rust removidos.
+- [x] Referência gulosa no mesmo snapshot (painel e Bench).
+- [ ] Rodar o Bench num snapshot de Londres (10+ sementes) e registrar em `entrega/experimentos`.
+- [ ] Conferir em jogo que a rede aplicada coincide com a exibida e que a mesma
+      semente dá a mesma rede no jogo e no Bench.
 
 ## Validação pendente
 

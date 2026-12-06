@@ -1,64 +1,70 @@
 # Arquitetura do mod
 
-> Atualização 2026-10-13: a aplicação agora remove toda a rede, zera passageiros,
-> cronômetros e efeitos de superlotação e reconstrói imediatamente (`FreshStart`
-> + `Applier`). O fitness ignora filas herdadas e custo de transição. A descrição
-> incremental e os resultados abaixo são históricos; ver [[Escopo acadêmico]].
-
-## Fluxo geral
+Versão 2 (2026-12-06), alinhada ao [[Escopo acadêmico]]. O código está em três camadas, e só a primeira é "o trabalho":
 
 ```
-Doorstop (winhttp.dll)
-   └─ Doorstop.Entrypoint.Start()          Entrypoint.cs
-        └─ AssemblyLoad → sceneLoaded → ModBootstrap.EnsureHost()
-             └─ GameObject "MiniMetroGA" + ModBehaviour
-                  ├─ Update()  → GameHook.Refresh() → GaWindow.Tick()
-                  │              → Applier.Tick() (frota pendente)
-                  │              → UpgradeAdvisor.Tick() (segunda-feira)
-                  └─ OnGUI()   → GaWindow.Draw()
+src/
+  Optimizer/            MODELAGEM + ALGORITMO (C# puro, sem Unity e sem o jogo)
+    Model/Problem.cs      instância: estações, formas, demanda, recursos, costa
+    Model/Geometry.cs     trilho octilinear e travessia de água
+    Model/Network.cs      solução: rotas abertas, um trem por linha
+    Model/Router.cs       menor caminho no grafo (linha, posição) com baldeação
+    Model/Evaluator.cs    fitness e seus termos
+    Algorithms/GeneticAlgorithm.cs   AG geracional (torneio, elitismo)
+    Algorithms/Operators.cs          inicialização, crossover, 6 mutações
+    Algorithms/GreedyBuilder.cs      referência gulosa (vizinho mais próximo)
+    Algorithms/Rng.cs, GaParameters.cs
+    IO/ProblemFile.cs     snapshot em texto (repetível no Bench)
 
-GaWindow (main thread)
-   ├─ [Otimizar] → Snapshot.Capture(game)  ──► dados puros
-   │                  └─ EngineHost → NativeEngine → ProblemExport (blob)
-   │                         └─ mm_start ──► núcleo Rust, threads próprias
-   │                                          (AG + avaliador, native/mmopt)
-   └─ [Aplicar]  → Applier.Apply(game, snapshot, melhorGenoma)
-                        └─ mexe só no que mudou, pelo LineBuilder e ApplyAsset
+  MiniMetroGA/          O MOD (pode ser complexo: fala com o jogo)
+    Integration/          handlers do jogo, um por responsabilidade
+      GameHook.cs           acha Game/City/estações por reflexão
+      SnapshotReader.cs     jogo → Problem (+ referências vivas)
+      SpawnTable.cs         taxa de spawn do jogo (passageiros/dia por par)
+      StationFreeze.cs      impede novas estações enquanto testamos o snapshot
+      DemandReset.cs        zera filas/lotação e refaz a agenda de spawn
+      NetworkApplier.cs     Network → linhas no jogo, pelo LineBuilder
+    Control/              orquestração
+      OptimizerSession.cs   capturar → AG + guloso → registrar → aplicar
+      ExperimentLog.cs      experiments/*.txt (snapshot) e experiments/runs.csv
+    UI/                   apresentação (GaWindow, Hud, Plot, Theme, Widgets)
+    Entrypoint.cs, ModBehaviour.cs
+
+  Bench/                experimentos fora do jogo, com os mesmos fontes de Optimizer/
 ```
 
-## Arquivos
+## Fluxo
 
-| Arquivo | Papel |
-|---|---|
-| `Entrypoint.cs` | entrada do Doorstop, bootstrap, `Log`, `ModInfo` |
-| `ModBehaviour.cs` | o único `MonoBehaviour`; `Update` e `OnGUI` |
-| `Core/GameHook.cs` | acha `Game`, `City.stations`, linhas vivas — por reflexão |
-| `Core/Snapshot.cs` | congela o estado do jogo em arrays puros |
-| `Core/Applier.cs` | genoma → rede real, mexendo só no que mudou (ver [[Aplicação da solução no jogo]]) |
-| `Core/ProblemExport.cs` | snapshot → blob do núcleo nativo (espelho de `problem.rs`) |
-| `Core/UpgradeAdvisor.cs` | upgrade da semana: recomenda, escolhe, põe o interchange |
-| `Ga/GaConfig.cs` | todos os parâmetros (é o que a aba Parâmetros edita) |
-| `Ga/Genome.cs` | encoding, `SameNetwork`, decomposição do custo |
-| `Ga/NativeEngine.cs`, `Ga/EngineHost.cs` | ponte P/Invoke para o núcleo Rust ([[Núcleo nativo (Rust)]]) |
-| `SelfTest.cs`, `Validation.cs` | jogo sozinho e validação do modelo |
-| `UI/GaWindow.cs` | a janela IMGUI |
-| `UI/Plot.cs` | gráfico de convergência e preview da rede, pixel a pixel |
+```
+F10  OptimizerSession.Start
+       ├─ pausa o jogo e StationFreeze.Freeze      (o mapa fica o do snapshot)
+       ├─ SnapshotReader.Capture → Problem          (só estações abertas e a taxa prevista)
+       ├─ ExperimentLog.SaveProblem                 (experiments/<data>_<cidade>.txt)
+       ├─ GreedyBuilder.Build                       (referência)
+       └─ GeneticAlgorithm                          (Step() por frame, ~25 ms)
+     → terminou: ExperimentLog.AppendRun (runs.csv)
 
-## A regra de ouro das threads
+F11  NetworkApplier.Apply
+       ├─ recusa se o mapa mudou desde a captura
+       ├─ DemandReset: remove a rede, zera passageiros e lotação de todas as
+       │  estações e refaz a agenda de spawn do resto do dia
+       ├─ desenha cada linha pelo LineBuilder e confere a rota lida de volta
+       └─ retoma o jogo: as estações geram passageiros na taxa prevista
+```
 
-O AG roda nas threads do núcleo nativo. **A API do Unity e do jogo não é
-thread-safe.** Por isso o núcleo só recebe o blob montado do `Snapshot` (dados
-puros). As referências vivas (`Station`, `Line`, `City`, `Game`) existem no
-snapshot mas são de uso exclusivo do [[Aplicação da solução no jogo|Applier]] e
-do `UpgradeAdvisor`, que rodam na main thread.
+## Regras que valem para o código
 
-Progresso e melhor indivíduo saem do núcleo por `mm_status`/`mm_best`, que a UI
-consulta a cada frame.
+- `Optimizer/` não pode referenciar `UnityEngine` nem tipos do jogo. Ele entra no
+  mod como fonte (`<Compile Include="..\Optimizer\**\*.cs">`), então também
+  compila contra o mscorlib stripado; o StripAudit confere a DLL final.
+- Nos arquivos do mod, os `using` ficam **dentro** do `namespace`: o jogo declara
+  centenas de tipos no namespace global, que de outro modo ganhariam a resolução.
+- O AG roda na main thread, em fatias por frame. Não há threads nem DLL nativa.
+- O mesmo snapshot dá o mesmo resultado no jogo e no Bench: o jogo otimiza a cópia
+  arredondada do arquivo (`ProblemFile.RoundTrip`), o gerador é próprio
+  (`Rng`, SplitMix64) e nenhuma ordenação depende do runtime.
 
 ## Entrada do mouse
 
-Enquanto o cursor está sobre o painel, o mod liga `game.IsLocked = true`.
-Sem isso, clicar num botão da UI vira um traço de linha no mapa —
-`Game.HandleSmartTouchBegan` retorna cedo quando `IsLocked`.
-
-Ver também: [[Carregamento - Doorstop sem BepInEx]], [[Algoritmo Genético - design]]
+Enquanto o cursor está sobre o painel, o mod liga `game.IsLocked = true`, para
+um clique na UI não virar traço de linha no mapa.

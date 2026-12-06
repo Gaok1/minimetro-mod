@@ -5,15 +5,13 @@
 #     ./build.sh --run           compila, instala e abre o jogo
 #     ./build.sh --run --tail    idem, e segue o log
 #     ./build.sh --setup         so baixa/instala Doorstop + lib/ (sem compilar)
-#     ./build.sh --windows-dll   so compila o nucleo nativo para o Windows (x86)
 #
 # Opcoes:
 #     --game-dir <dir>           pasta do jogo (default: Steam em ~/.local/share)
 #     -c <Release|Debug>         configuracao (default: Release)
-#     --no-native                nao compila o nucleo Rust (sem ele o otimizador fica desligado)
 #
-# Requisitos: .NET SDK (8+) no PATH; cargo/rustc para o nucleo nativo (opcional).
-# No NixOS, o que faltar vem de `nix shell nixpkgs#dotnet-sdk_8 nixpkgs#cargo ...`.
+# Requisitos: .NET SDK (8+) no PATH.
+# No NixOS, o que faltar vem de `nix shell nixpkgs#dotnet-sdk_8 ...`.
 
 set -euo pipefail
 
@@ -23,8 +21,6 @@ CONFIG=Release
 RUN=0
 TAIL=0
 SETUP_ONLY=0
-NATIVE=1
-WINDOWS_DLL=0
 ORIG_ARGS=("$@")
 
 while [ $# -gt 0 ]; do
@@ -32,8 +28,6 @@ while [ $# -gt 0 ]; do
         --run) RUN=1 ;;
         --tail) TAIL=1 ;;
         --setup) SETUP_ONLY=1 ;;
-        --no-native) NATIVE=0 ;;
-        --windows-dll) WINDOWS_DLL=1 ;;
         --game-dir) GAME_DIR="$2"; shift ;;
         -c|--configuration) CONFIG="$2"; shift ;;
         -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
@@ -46,37 +40,6 @@ say()  { printf '\033[36m%s\033[0m\n' "$*"; }
 ok()   { printf '\033[32m%s\033[0m\n' "$*"; }
 warn() { printf '\033[33m%s\033[0m\n' "$*"; }
 die()  { printf '\033[31m%s\033[0m\n' "$*" 1>&2; exit 1; }
-
-# Nucleo nativo para o jogo de Windows (x86, 32 bits), compilado daqui com
-# mingw: i686-pc-windows-gnu. Sai em native/mmopt/target/i686-pc-windows-gnu/
-# release/mmopt.dll, que o csproj instala no Windows se nao houver o build MSVC.
-# No NixOS o gcc do mingw usa o modelo de threads mcf: o libgcc_eh pede a
-# mcfgthread e o Rust pede -lpthread, entao as duas entram estaticas (a DLL so
-# depende de DLLs do sistema).
-build_windows_dll() {
-    local dir="$REPO/native/mmopt" target=i686-pc-windows-gnu
-    command -v rustup >/dev/null 2>&1 && rustup target add "$target" >/dev/null
-    if [ -z "${MINIMETROGA_IN_MINGW:-}" ] && ! command -v i686-w64-mingw32-gcc >/dev/null 2>&1; then
-        command -v nix >/dev/null 2>&1 || die "i686-w64-mingw32-gcc nao encontrado (instale o mingw-w64)."
-        say "entrando no mingw32 do nixpkgs..."
-        local pth mcf
-        pth="$(nix build --no-link --print-out-paths nixpkgs#pkgsCross.mingw32.windows.pthreads)"
-        mcf="$(nix build --no-link --print-out-paths nixpkgs#pkgsCross.mingw32.windows.mcfgthreads)"
-        MINIMETROGA_IN_MINGW=1 \
-        CARGO_TARGET_I686_PC_WINDOWS_GNU_RUSTFLAGS="-L native=$pth/lib -C link-arg=$mcf/lib/libmcfgthread.a -C link-arg=-lntdll -C link-arg=-lkernel32" \
-            exec nix shell nixpkgs#pkgsCross.mingw32.buildPackages.gcc -c "$0" --windows-dll
-    fi
-    say "compilando o nucleo nativo para Windows x86 ($target)..."
-    (cd "$dir" && CARGO_TARGET_I686_PC_WINDOWS_GNU_LINKER=i686-w64-mingw32-gcc \
-        cargo build --release --lib --target "$target") || die "falha ao compilar a DLL do Windows."
-    ok "nucleo nativo (Windows x86): $dir/target/$target/release/mmopt.dll"
-}
-
-if [ $WINDOWS_DLL -eq 1 ]; then
-    command -v cargo >/dev/null 2>&1 || die "cargo nao encontrado."
-    build_windows_dll
-    exit 0
-fi
 
 GAME_DIR="$(cd "$GAME_DIR" && pwd -P)"
 MOD_DIR="$GAME_DIR/MiniMetroGA"
@@ -129,9 +92,6 @@ setup() {
 ensure_tools() {
     local missing=()
     command -v dotnet >/dev/null 2>&1 || missing+=(nixpkgs#dotnet-sdk_8)
-    if [ $NATIVE -eq 1 ] && ! command -v cargo >/dev/null 2>&1; then
-        missing+=(nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc)
-    fi
     [ ${#missing[@]} -eq 0 ] && return 0
     if command -v nix >/dev/null 2>&1 && [ -z "${MINIMETROGA_IN_NIX:-}" ]; then
         warn "faltando no PATH (${missing[*]}); reexecutando dentro de nix shell"
@@ -139,18 +99,6 @@ ensure_tools() {
         exec nix shell "${missing[@]}" -c "$0" "${ORIG_ARGS[@]}"
     fi
     command -v dotnet >/dev/null 2>&1 || die "dotnet nao encontrado. Instale o .NET SDK 8+."
-    if [ $NATIVE -eq 1 ] && ! command -v cargo >/dev/null 2>&1; then
-        warn "cargo nao encontrado: sem nucleo nativo o otimizador fica desligado."
-        NATIVE=0
-    fi
-}
-
-# Nucleo nativo (native/mmopt). O csproj copia a libmmopt.so para o bin do mod.
-build_native() {
-    [ $NATIVE -eq 1 ] || return 0
-    say "compilando o nucleo nativo (Rust)..."
-    (cd "$REPO/native/mmopt" && cargo build --release) || die "falha ao compilar o nucleo nativo (use --no-native para pular)."
-    ok "nucleo nativo: $REPO/native/mmopt/target/release/libmmopt.so"
 }
 
 game_running() { pgrep -f "$GAME_DIR/Mini Metro" >/dev/null 2>&1; }
@@ -172,8 +120,6 @@ if game_running; then
         warn "Mini Metro esta aberto: a DLL nova so vale depois de reabrir o jogo."
     fi
 fi
-
-build_native
 
 dotnet build "$REPO/src/MiniMetroGA/MiniMetroGA.csproj" -c "$CONFIG" -v m -nologo \
     -p:GameDir="$GAME_DIR"

@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Reflection;
 using MiniMetroGA;
-using MiniMetroGA.Core;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -92,7 +91,7 @@ namespace MiniMetroGA
     {
         public const string Guid = "com.claude.minimetro.ga";
         public const string Name = "Mini Metro GA Optimizer";
-        public const string Version = "1.0.0";
+        public const string Version = "2.0.0";
     }
 
     public static class ModBootstrap

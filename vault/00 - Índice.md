@@ -8,9 +8,14 @@ configurável, pausa do jogo e aplicação da solução encontrada.
 
 ## Comece por aqui
 
-- [[Escopo acadêmico]] — objetivo atual e cortes para a entrega da faculdade;
-  as demais notas descrevem a implementação anterior até sua adaptação
-- [[Arquitetura do mod]] — como as peças se encaixam
+- [Trabalho Final de Otimização de Sistemas](../entrega/README.md) — checklist, artigo e experimentos
+
+- [[Escopo acadêmico]] — objetivo, modelo e fitness da versão atual (v2)
+- [[Arquitetura do mod]] — como o código está dividido (núcleo puro × integração × UI)
+
+> As notas de domínio abaixo (núcleo Rust, validação, função de fitness,
+> aplicação incremental) descrevem a versão dinâmica anterior, removida em
+> 2026-12-06. Valem como histórico e pela engenharia reversa do jogo.
 - [[Build e desenvolvimento]] — compilar, rodar, depurar
 - [[Linux - build nativo]] — rodar no build nativo de Linux (Steam, NixOS)
 - [[UI e controles]] — atalhos e o que cada painel faz

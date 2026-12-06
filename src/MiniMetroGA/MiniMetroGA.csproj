@@ -20,7 +20,7 @@
          no mscorlib stripado (o StripAudit acusa). -->
 
     <!-- Ajuste GameDir se o jogo mudar de lugar (ou passe -p:GameDir=...) -->
-    <GameDir Condition="'$(GameDir)' == '' And '$(OS)' == 'Windows_NT'">G:\steam\steamapps\common\MiniMetro</GameDir>
+    <GameDir Condition="'$(GameDir)' == '' And '$(OS)' == 'Windows_NT'">D:\SteamLibrary\steamapps\common\MiniMetro</GameDir>
     <GameDir Condition="'$(GameDir)' == '' And '$(OS)' != 'Windows_NT'">$(HOME)/.local/share/Steam/steamapps/common/MiniMetro</GameDir>
 
     <!-- A pasta de dados tem nome diferente por plataforma:
@@ -106,25 +106,17 @@
     </Reference>
   </ItemGroup>
 
+  <!-- O nucleo de otimizacao (modelo, fitness, AG, guloso) mora em src/Optimizer,
+       sem dependencia do Unity, e entra aqui como fonte: assim tambem compila
+       contra o mscorlib stripado do jogo. O Bench (src/Bench) usa os mesmos fontes. -->
+  <ItemGroup>
+    <Compile Include="..\Optimizer\**\*.cs" Link="Optimizer\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <Target Name="DeployToGame" AfterTargets="Build">
     <MakeDir Directories="$(ModBin)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModBin)" />
     <Message Importance="high" Text="==&gt; MiniMetroGA.dll instalado em $(ModBin)" />
-
-    <!-- Nucleo nativo (native/mmopt), se ja foi compilado por build.sh/build.ps1.
-         Sem ele o otimizador fica desligado. No Windows vale o build MSVC
-         (build.ps1) ou, sem ele, o do mingw feito no Linux (opcao windows-dll do build.sh). -->
-    <PropertyGroup>
-      <NativeDir>$(MSBuildThisFileDirectory)../../native/mmopt/target</NativeDir>
-      <WinCore>$(NativeDir)/i686-pc-windows-msvc/release/mmopt.dll</WinCore>
-      <WinCore Condition="!Exists('$(WinCore)')">$(NativeDir)/i686-pc-windows-gnu/release/mmopt.dll</WinCore>
-    </PropertyGroup>
-    <ItemGroup>
-      <NativeCore Include="$(NativeDir)/release/libmmopt.so" Condition="'$(OS)' != 'Windows_NT'" />
-      <NativeCore Include="$(WinCore)" Condition="'$(OS)' == 'Windows_NT'" />
-    </ItemGroup>
-    <Copy SourceFiles="@(NativeCore)" DestinationFolder="$(ModBin)" Condition="Exists('%(NativeCore.FullPath)')" />
-    <Message Importance="high" Text="==&gt; nucleo nativo instalado em $(ModBin)" Condition="Exists('%(NativeCore.FullPath)')" />
   </Target>
 
 </Project>

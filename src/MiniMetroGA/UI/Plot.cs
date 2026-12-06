@@ -1,11 +1,10 @@
-using System;
-using System.Collections.Generic;
-using MiniMetroGA.Core;
-using MiniMetroGA.Ga;
-using UnityEngine;
-
 namespace MiniMetroGA.UI
 {
+    using System;
+    using System.Collections.Generic;
+    using MiniMetroGA.Optimizer.Model;
+    using UnityEngine;
+
     /// <summary>
     /// Desenho por pixel em Texture2D. IMGUI nao tem primitiva de linha, e puxar
     /// uma lib de grafico para dentro de um plugin de 60 KB seria exagero.
@@ -91,6 +90,15 @@ namespace MiniMetroGA.UI
         // ------------------------------------------------------------------
         // Grafico de convergencia
         // ------------------------------------------------------------------
+        public static void DrawConvergence(Texture2D tex, List<double> bestD, List<double> avgD, bool logScale)
+        {
+            var best = new List<float>(bestD.Count);
+            var avg = new List<float>(avgD.Count);
+            for (int i = 0; i < bestD.Count; i++) best.Add((float)bestD[i]);
+            for (int i = 0; i < avgD.Count; i++) avg.Add((float)avgD[i]);
+            DrawConvergence(tex, best, avg, logScale);
+        }
+
         public static void DrawConvergence(Texture2D tex, List<float> best, List<float> avg, bool logScale)
         {
             Begin(tex);
@@ -157,18 +165,18 @@ namespace MiniMetroGA.UI
         // ------------------------------------------------------------------
         // Preview da rede
         // ------------------------------------------------------------------
-        public static void DrawNetwork(Texture2D tex, Snapshot snap, Genome g)
+        public static void DrawNetwork(Texture2D tex, Problem prob, Network g)
         {
             Begin(tex);
-            if (snap == null || snap.N == 0) { End(tex); return; }
+            if (prob == null || prob.N == 0) { End(tex); return; }
 
             float minX = float.MaxValue, maxX = float.MinValue;
             float minY = float.MaxValue, maxY = float.MinValue;
-            for (int i = 0; i < snap.N; i++)
+            for (int i = 0; i < prob.N; i++)
             {
-                var p = snap.Pos[i];
-                if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
-                if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+                float px = (float)prob.Stations[i].X, py = (float)prob.Stations[i].Y;
+                if (px < minX) minX = px; if (px > maxX) maxX = px;
+                if (py < minY) minY = py; if (py > maxY) maxY = py;
             }
             float spanX = Mathf.Max(1f, maxX - minX);
             float spanY = Mathf.Max(1f, maxY - minY);
@@ -178,21 +186,16 @@ namespace MiniMetroGA.UI
             float offX = (_bw - spanX * scale) * 0.5f;
             float offY = (_bh - spanY * scale) * 0.5f;
 
-            Func<int, Vector2Int> map = i =>
-            {
-                var p = snap.Pos[i];
-                return new Vector2Int(
-                    Mathf.RoundToInt((p.x - minX) * scale + offX),
-                    Mathf.RoundToInt((p.y - minY) * scale + offY));
-            };
+            Func<int, Vector2Int> map = i => new Vector2Int(
+                Mathf.RoundToInt(((float)prob.Stations[i].X - minX) * scale + offX),
+                Mathf.RoundToInt(((float)prob.Stations[i].Y - minY) * scale + offY));
 
-            var served = new bool[snap.N];
-
+            var served = g != null ? g.ServedStations(prob.N) : new bool[prob.N];
             if (g != null)
             {
-                for (int r = 0; r < g.RouteCount; r++)
+                for (int r = 0; r < g.Lines.Length; r++)
                 {
-                    var route = g.Routes[r];
+                    var route = g.Lines[r];
                     var col = LinePalette[r % LinePalette.Length];
                     for (int k = 0; k + 1 < route.Count; k++)
                     {
@@ -200,21 +203,13 @@ namespace MiniMetroGA.UI
                         var b = map(route[k + 1]);
                         Seg(a.x, a.y, b.x, b.y, col, 2);
                     }
-                    if (g.Loops[r] && route.Count >= 3)
-                    {
-                        var a = map(route[route.Count - 1]);
-                        var b = map(route[0]);
-                        Seg(a.x, a.y, b.x, b.y, col, 2);
-                    }
-                    foreach (int st in route) served[st] = true;
                 }
             }
 
-            for (int i = 0; i < snap.N; i++)
+            for (int i = 0; i < prob.N; i++)
             {
                 var p = map(i);
-                bool special = snap.ShapeOf[i] >= 3;
-                Dot(p.x, p.y, special ? 3 : 2, served[i] ? StationColor : DeadStation);
+                Dot(p.x, p.y, prob.Shape[i] >= 3 ? 3 : 2, served[i] ? StationColor : DeadStation);
             }
 
             End(tex);

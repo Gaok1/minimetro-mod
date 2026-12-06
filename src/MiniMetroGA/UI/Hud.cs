@@ -1,9 +1,9 @@
-using System.Collections.Generic;
-using MiniMetroGA.Ga;
-using UnityEngine;
-
 namespace MiniMetroGA.UI
 {
+    using System.Collections.Generic;
+    using MiniMetroGA.Control;
+    using UnityEngine;
+
     /// <summary>
     /// Overlay sempre visivel no canto inferior esquerdo. Existe por dois motivos:
     /// lembrar quais teclas o mod usa (e piscar a tecla quando ela e apertada, para
@@ -21,7 +21,7 @@ namespace MiniMetroGA.UI
         public bool PanelOpen;
         public bool GamePaused;
         public bool HasGame;
-        public GaState State = GaState.Idle;
+        public SessionState State = SessionState.Idle;
         public int Generation, TotalGenerations;
         public double BestFitness = double.MaxValue;
 
@@ -136,16 +136,16 @@ namespace MiniMetroGA.UI
                 return true;
             }
 
-            if (State != GaState.Running && State != GaState.Done) return false;
+            if (State != SessionState.Running && State != SessionState.Done) return false;
 
             Theme.Fill(new Rect(x - 5f, y - 3f, totalW + 10f, 22f), new Color(0f, 0f, 0f, 0.45f));
 
             float t = TotalGenerations > 0 ? Mathf.Clamp01(Generation / (float)TotalGenerations) : 0f;
             var barRect = new Rect(x, y + 15f, totalW, 3f);
-            Widgets.Bar(barRect, t, State == GaState.Running ? Theme.Accent : Theme.Accent2);
+            Widgets.Bar(barRect, t, State == SessionState.Running ? Theme.Accent : Theme.Accent2);
 
-            string fit = BestFitness == double.MaxValue ? "-" : string.Format("{0:N0}", BestFitness);
-            string txt = State == GaState.Running
+            string fit = BestFitness == double.MaxValue ? "-" : string.Format("{0:N4}", BestFitness);
+            string txt = State == SessionState.Running
                 ? string.Format("AG rodando  ger {0}/{1}  melhor {2}", Generation, TotalGenerations, fit)
                 : string.Format("AG pronto  melhor {0}  - F11 aplica", fit);
 

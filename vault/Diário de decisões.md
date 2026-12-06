@@ -5,6 +5,46 @@ Adicione entradas novas no topo.
 
 ---
 
+## 2026-12-06 — toggle de estações, reparo de túneis, upgrade da semana
+
+- Painel ganhou **Pausar estações / Deixar surgir**, que valem a qualquer momento.
+  Testado em jogo: com o bloqueio ligado não surgem estações. `StationFreeze.Tick`
+  avisa no log se alguma abrir com o bloqueio ligado.
+- **Reparo de túneis** (`Operators.RepairCrossings`) como alternativa à penalidade.
+  No sintético, a penalidade ficou um pouco melhor (0,2750 contra 0,2805).
+- **Upgrade da semana** (`UpgradeStudy`): um AG por opção. A primeira versão
+  somava só o item escolhido, e "+1 linha" empatava com nada porque faltava
+  locomotiva para operá-la. No jogo a locomotiva vem toda semana, então agora
+  toda opção a inclui, e vagão/baldeação vira a linha de base.
+- `Problem` separa `Lines`, `Locomotives` e `LineLimit`, e o formato do snapshot
+  mudou (`lines L locomotives K limit M`).
+
+## 2026-12-06 — versão 2: snapshot estático, núcleo em C# puro
+
+O mod passou a fazer só o que o [[Escopo acadêmico]] pede, com o código dividido em
+camadas ([[Arquitetura do mod]]):
+
+- **Snapshot:** F10 pausa, congela o mapa (`StationFreeze`, antes um botão opcional)
+  e lê só estações abertas, recursos, costa e a **taxa prevista** de cada par
+  origem → forma. Fila, lotação e histórico ficam de fora.
+- **Aplicar:** remove a rede, reinicia a demanda de todas as estações e retoma o
+  jogo, que volta a gerar passageiros na taxa que o snapshot previu.
+- **Núcleo:** reescrito em C# puro (`src/Optimizer`), sem Unity, compilado dentro
+  do mod como fonte e reaproveitado pelo `src/Bench`. Motivos: compilar no
+  Windows só com o .NET SDK (o Rust exigia VS Build Tools para i686) e separar a
+  modelagem, que é o que o trabalho apresenta, da integração com o jogo.
+- **Removidos:** núcleo Rust, upgrades, modo automático, self-test, validação
+  dinâmica, autópsia, salto de semana e as ferramentas que dependiam deles.
+
+O SplitMix64 semeado como `semente × passo` fazia sementes vizinhas
+compartilharem a sequência (as sementes 2 e 5 deram a mesma rede no Bench). A
+semente agora passa pelo finalizador antes de virar estado.
+
+Build no Windows: .NET SDK 8 em `D:\tools\dotnet`, StripAudit com 287 referências e
+nenhum membro ausente, mod carregado pelo Doorstop x86 com a IMGUI não-stripada.
+
+---
+
 ## 2026-10-13 — botão de bloqueio de novas estações
 
 Adicionado à aba Controle o botão Bloquear/Liberar novas estações. `StationGrowth`

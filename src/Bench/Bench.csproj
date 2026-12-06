@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Roda o nucleo de otimizacao fora do jogo, sobre um snapshot gravado
+       (MiniMetroGA/problems/*.txt). Compila os MESMOS fontes de src/Optimizer
+       que vao dentro do mod. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>mmga-bench</AssemblyName>
+    <RootNamespace>MiniMetroGA.Bench</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Optimizer\**\*.cs" Link="Optimizer\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
