@@ -2,9 +2,19 @@
 
 Use esta pasta para guardar o cenário utilizado, os parâmetros, os registros de execução e as tabelas e figuras do artigo. O [escopo acadêmico](../../vault/Escopo%20acad%C3%AAmico.md) propõe um cenário fixo de Londres e a comparação com uma referência gulosa por vizinho mais próximo.
 
+## Resultados (Londres, semente de mapa 1, 10 sementes do AG)
+
+| Semana | Estações | Guloso | AG reparo | AG penalidade | Tempo AG |
+|---|---|---|---|---|---|
+| 3 | 18 | 1,1521 | 0,4198 ± 0,0054 | 0,4216 ± 0,0055 | 0,14 s |
+| 5 | 25 | 0,6597 | 0,4123 ± 0,0082 | 0,4157 ± 0,0101 | 0,28 s |
+| 8 | 39 | 0,6215 | 0,3870 ± 0,0071 | 0,3893 ± 0,0030 | 0,81 s |
+
+O AG superou o guloso em 10/10 sementes nos três cenários. Arquivos em `snapshots/` e `resultados/` (`wN_<restricao>.csv` por semente, `_conv.csv` por geração, `wN_upgrades.txt`).
+
 ## Protocolo
 
-1. No jogo, abra Londres e jogue (ou espere) até a semana desejada. Aperte F10 uma vez: o snapshot fica em `<jogo>\MiniMetroGA\experiments\<data>_<cidade>.txt`. Copie-o para esta pasta.
+1. Capture o snapshot. Automático: `.\tools\capture.ps1 -City london -Weeks 3,5,8 -Seeds 1` (com o jogo fechado) abre a cidade com a semente de mapa dada, pula para cada semana, concede os upgrades e grava em `snapshots/`. Manual: no jogo, aperte F10; o snapshot fica em `<jogo>\MiniMetroGA\experiments\<data>_<cidade>.txt`.
 2. Rode o AG com várias sementes e o guloso no mesmo snapshot:
 
    ```powershell

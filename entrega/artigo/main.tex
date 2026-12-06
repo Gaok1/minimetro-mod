@@ -1,0 +1,341 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[caption=false,font=footnotesize]{subfig}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,shapes.misc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+
+\begin{document}
+
+\title{Desenho de redes de metr\^o com algoritmo gen\'etico sobre snapshots do jogo Mini Metro}
+
+\author{\IEEEauthorblockN{Luis Phillip Lemos Martins}
+\IEEEauthorblockA{Otimiza\c{c}\~ao de Sistemas --- Pontif\'icia Universidade Cat\'olica de Minas Gerais\\
+Belo Horizonte, Brasil}}
+
+\maketitle
+
+\begin{abstract}
+Este trabalho aplica um algoritmo gen\'etico (AG) ao desenho de linhas de metr\^o sobre
+\emph{snapshots} do jogo Mini Metro. Um mod captura do jogo as esta\c{c}\~oes abertas, os
+recursos dispon\'iveis (linhas, locomotivas, t\'uneis e pontes), a costa dos rios e a taxa
+prevista de passageiros de cada par origem--forma de destino. Sobre esse modelo est\'atico, o
+AG minimiza o custo m\'edio dos caminhos ponderado pela demanda, o comprimento total de trilho e
+a demanda sem caminho, respeitando o limite de linhas e de travessias de rio. Duas formas de
+tratar a restri\c{c}\~ao de travessias s\~ao comparadas: penalidade e reparo. Em tr\^es snapshots
+de Londres (18, 25 e 39 esta\c{c}\~oes), o AG superou uma refer\^encia gulosa por vizinho mais
+pr\'oximo nas 10 sementes de cada cen\'ario, reduzindo o fitness em 38\% a 64\%, com execu\c{c}\~oes
+de 0,14 a 0,9~s. Penalidade e reparo chegaram a resultados equivalentes. O mesmo AG, executado
+para cada op\c{c}\~ao do upgrade semanal do jogo, foi usado para recomendar entre mais uma linha e
+mais um t\'unel.
+\end{abstract}
+
+\begin{IEEEkeywords}
+algoritmo gen\'etico, desenho de rede de transporte, roteamento de linhas, restri\c{c}\~oes, Mini Metro
+\end{IEEEkeywords}
+
+% ------------------------------------------------------------------
+\section{Introdu\c{c}\~ao}
+
+O problema de desenho de rotas de transporte p\'ublico (\emph{transit route network design
+problem}, TRNDP) consiste em escolher um conjunto de linhas que atenda a demanda de viagens de
+uma cidade com custo aceit\'avel para o operador~\cite{mandl1980,iliopoulou2019}. Ele \'e
+combinat\'orio e NP-dif\'icil, o que motiva o uso de meta-heur\'isticas, entre elas os algoritmos
+gen\'eticos~\cite{holland1975,goldberg1989,pattnaik1998}.
+
+O jogo Mini Metro~\cite{minimetro} oferece uma vers\~ao simplificada e visual desse problema:
+esta\c{c}\~oes com formas geom\'etricas surgem num mapa com rios, passageiros querem chegar a
+qualquer esta\c{c}\~ao de uma forma de destino, e o jogador desenha linhas com um estoque limitado de
+linhas, locomotivas e t\'uneis. O jogo \'e din\^amico (novas esta\c{c}\~oes surgem continuamente), o
+que dificulta avaliar uma rede de forma reproduz\'ivel.
+
+Este trabalho tem como objetivo, \textbf{dado um snapshot fixo do Mini Metro, encontrar uma
+configura\c{c}\~ao de linhas com um algoritmo gen\'etico}. As contribui\c{c}\~oes s\~ao: (i) um modelo
+est\'atico do jogo, extra\'ido por um mod que congela o mapa e reinicia a demanda ao aplicar a
+solu\c{c}\~ao; (ii) um AG com operadores sobre rotas e dois tratamentos da restri\c{c}\~ao de travessias;
+(iii) uma compara\c{c}\~ao com uma heur\'istica gulosa em tr\^es snapshots de Londres; e (iv) o uso do
+AG para escolher o upgrade semanal do jogo.
+
+% ------------------------------------------------------------------
+\section{Revis\~ao da literatura}
+
+Iliopoulou et al.~\cite{iliopoulou2019} revisam as meta-heur\'isticas aplicadas ao TRNDP e as
+comparam numa rede de refer\^encia, a de Mandl~\cite{mandl1980}. Os AGs aparecem entre os m\'etodos
+mais usados desde Pattnaik et al.~\cite{pattnaik1998}, que codificam um conjunto de rotas
+candidatas num cromossomo de tamanho vari\'avel. A revis\~ao tamb\'em destaca a dificuldade
+recorrente de garantir a viabilidade das rotas (conectividade, limites de frota), em geral tratada
+por penalidade ou por reparo~\cite{coello2002}.
+
+H\"usselmann, van Vuuren e Andersen~\cite{husselmann2024} prop\~oem uma metodologia para o problema
+de roteamento urbano (UTRP) que minimiza o tempo m\'edio de viagem do passageiro e o comprimento
+total das rotas, os mesmos dois crit\'erios usados aqui. Eles comparam um \emph{simulated annealing}
+multiobjetivo e um NSGA-II aprimorado, ambos com hiper-heur\'isticas que escolhem os operadores de
+busca, e mostram o ganho de gerar boas solu\c{c}\~oes iniciais. Yoo, Lee e Han~\cite{yoo2023} tratam o
+desenho de rede de \^onibus com ajuste de frequ\^encias por aprendizado por refor\c{c}o, como
+alternativa \`as meta-heur\'isticas populacionais. Mahmoudi, Saidi e Wirasinghe~\cite{mahmoudi2024}
+revisam as abordagens anal\'iticas do desenho e do planejamento operacional de redes de \^onibus e
+apontam lacunas em sustentabilidade e novas tecnologias.
+
+Este trabalho se diferencia por operar sobre um ambiente de jogo, com regras pr\'oprias (destino
+por forma, linhas abertas com um trem, limite de t\'uneis), e por priorizar a reprodutibilidade:
+o snapshot \'e um arquivo de texto e o mesmo c\'odigo roda dentro e fora do jogo.
+
+% ------------------------------------------------------------------
+\section{Metodologia}
+
+\subsection{Captura do snapshot}
+
+Um mod carregado no jogo por Unity Doorstop l\^e, por reflex\~ao, o estado da partida quando o
+usu\'ario aperta F10: posi\c{c}\~ao e forma das esta\c{c}\~oes abertas, estoque de linhas, locomotivas,
+t\'uneis e pontes, o teto de linhas da cidade e os segmentos da costa. A captura tamb\'em suspende
+o surgimento de novas esta\c{c}\~oes, para que o mapa observado seja o mapa otimizado. Ao aplicar a
+solu\c{c}\~ao (F11), o mod remove a rede antiga, zera filas e passageiros de todas as esta\c{c}\~oes e
+desenha as linhas do AG; a partir da\'i o jogo gera passageiros na mesma taxa usada no modelo.
+Para os experimentos, uma rotina autom\'atica abre a cidade com uma semente de mapa fixa, avan\c{c}a o
+rel\'ogio at\'e a semana desejada, concede os upgrades das semanas puladas e grava o snapshot.
+
+\subsection{Modelo}
+
+Sejam $S$ o conjunto de $n$ esta\c{c}\~oes, cada uma com posi\c{c}\~ao $p_i$ e forma $f_i$, e $\Phi$ o
+conjunto de formas presentes. A demanda \'e um conjunto de pares $k=(o,\phi)$, com origem
+$o \in S$ e forma de destino $\phi \in \Phi$, $\phi \ne f_o$, e peso $w_k$ igual \`a taxa prevista
+de passageiros por dia. A taxa vem da tabela de gera\c{c}\~ao do pr\'oprio jogo (passageiros por dia de
+cada forma de origem para cada forma de destino), multiplicada pela escala da cidade, pela
+centralidade da esta\c{c}\~ao e pela tens\~ao do rel\'ogio no instante do snapshot. Filas, lota\c{c}\~ao e
+hist\'orico n\~ao entram no modelo.
+
+Uma solu\c{c}\~ao \'e uma rede $R=\{r_1,\dots,r_m\}$ de linhas abertas, cada uma uma sequ\^encia de pelo
+menos duas esta\c{c}\~oes distintas, operada por um trem. As restri\c{c}\~oes s\~ao:
+\begin{align}
+  m &\le \min(L, K, L_{\max}) \label{eq:lines}\\
+  \textstyle\sum_{r \in R} \chi(r) &\le C \label{eq:cross}
+\end{align}
+em que $L$ \'e o estoque de linhas, $K$ o de locomotivas, $L_{\max}$ o teto da cidade, $C$ o estoque
+de t\'uneis e pontes e $\chi(r)$ o n\'umero de trechos de $r$ que cruzam \'agua. Como no jogo, o trilho
+entre duas esta\c{c}\~oes segue um tra\c{c}ado octilinear, com comprimento
+$d(i,j)=\max(\Delta x,\Delta y)+(\sqrt{2}-1)\min(\Delta x,\Delta y)$; um trecho precisa de travessia
+quando esse tra\c{c}ado cruza a costa.
+
+O custo de um par $k$ \'e o do caminho m\'inimo da origem at\'e a esta\c{c}\~ao mais pr\'oxima da forma
+$\phi$, calculado por Dijkstra sobre estados (linha, posi\c{c}\~ao): andar custa a dist\^ancia de trilho e
+cada baldea\c{c}\~ao custa $0{,}10\,D$, sendo $D$ a diagonal do ret\^angulo que cont\'em as esta\c{c}\~oes. Com
+$A$ os pares atendidos, o fitness a minimizar \'e
+\begin{equation}
+  F(R) = \frac{\bar c}{D} + 0{,}02\,\frac{\ell(R)}{D} + 5\,u(R),
+  \qquad \bar c = \frac{\sum_{k \in A} w_k c_k}{\sum_{k \in A} w_k},
+  \label{eq:fitness}
+\end{equation}
+em que $\ell(R)$ \'e o comprimento total de trilho e $u(R)$ a fra\c{c}\~ao da demanda sem caminho. Uma
+rede que n\~ao atende ningu\'em vale 5, mais do que qualquer rede razo\'avel. Redes que violam
+\eqref{eq:cross} valem $1000$ mais o excesso de travessias.
+
+\subsection{Algoritmo gen\'etico}
+
+O cromossomo \'e a pr\'opria rede: um vetor de $\min(L,K,L_{\max})$ posi\c{c}\~oes, cada uma vazia ou com
+uma linha. A popula\c{c}\~ao inicial tem redes aleat\'orias, constru\'idas por linhas que crescem
+para esta\c{c}\~oes pr\'oximas. A cada gera\c{c}\~ao, os dois melhores indiv\'iduos passam intactos
+(elitismo) e os demais nascem de pais escolhidos por torneio ($k=3$). O cruzamento (taxa 0,8) troca
+linhas inteiras posi\c{c}\~ao a posi\c{c}\~ao, de forma uniforme. A muta\c{c}\~ao (taxa 0,3) aplica um de seis
+operadores: inserir uma esta\c{c}\~ao na posi\c{c}\~ao mais barata, remover uma esta\c{c}\~ao, inverter um trecho
+(2-opt), estender ou encurtar uma ponta, e reconstruir uma linha. Depois de cada operador, a rede
+\'e normalizada (sem esta\c{c}\~ao repetida na linha, sem linha com menos de duas esta\c{c}\~oes). O AG para
+num n\'umero fixo de gera\c{c}\~oes, sem limite de tempo. O gerador pseudoaleat\'orio \'e pr\'oprio
+(SplitMix64), para que a mesma semente produza a mesma rede no jogo e fora dele.
+
+Para a restri\c{c}\~ao \eqref{eq:cross}, dois tratamentos s\~ao comparados~\cite{coello2002}:
+\begin{itemize}
+  \item \textbf{Penalidade:} a rede invi\'avel permanece na popula\c{c}\~ao com fitness $1000+$excesso.
+  \item \textbf{Reparo:} antes de avaliar, um trecho sobre a \'agua \'e sorteado e a linha \'e cortada
+    ali; o peda\c{c}o maior fica na linha e o menor ocupa uma posi\c{c}\~ao vazia ou \'e descartado. O corte
+    se repete at\'e a rede caber no estoque. Cada corte remove ao menos uma travessia e n\~ao cria
+    nenhuma, ent\~ao o reparo termina.
+\end{itemize}
+
+\subsection{Refer\^encia gulosa}
+
+A refer\^encia constr\'oi as linhas uma a uma por vizinho mais pr\'oximo. A primeira come\c{c}a na
+esta\c{c}\~ao que mais gera demanda; as seguintes come\c{c}am na esta\c{c}\~ao atendida mais pr\'oxima de uma
+n\~ao atendida. Cada linha cresce pela ponta final, sempre para a esta\c{c}\~ao fora da rede mais
+pr\'oxima, at\'e $\lceil n/m \rceil$ esta\c{c}\~oes novas, pulando as que exigiriam travessia quando o
+or\c{c}amento acabou.
+
+\subsection{Upgrade semanal}
+
+Toda segunda-feira o jogo concede uma locomotiva e o jogador escolhe mais um item: vag\~ao,
+baldea\c{c}\~ao, linha ou t\'unel. Vag\~ao e baldea\c{c}\~ao n\~ao alteram o modelo est\'atico, que n\~ao tem
+capacidade, e servem de linha de base. Para recomendar a escolha, o mesmo AG \'e executado sobre o
+snapshot com cada op\c{c}\~ao somada ao estoque, com as mesmas sementes, e vence a op\c{c}\~ao de menor
+fitness; empates ficam com a linha de base.
+
+% ------------------------------------------------------------------
+\section{Estudo experimental}
+
+\subsection{Configura\c{c}\~ao}
+
+Os snapshots foram capturados automaticamente em Londres, com a mesma semente de mapa, nas semanas
+3, 5 e 8 (Tabela~\ref{tab:cenarios}). O AG usou popula\c{c}\~ao 80, 300 gera\c{c}\~oes, muta\c{c}\~ao 0,3,
+cruzamento 0,8, elitismo 2 e torneio 3, com as sementes 1 a 10. Todos os m\'etodos usam o mesmo
+snapshot, as mesmas restri\c{c}\~oes e o mesmo fitness. As execu\c{c}\~oes foram feitas fora do jogo, pelo
+programa de experimentos que compila as mesmas fontes do mod (.NET~8, Windows~11). Snapshots,
+resultados por semente e scripts est\~ao no reposit\'orio (pasta \texttt{entrega/experimentos}).
+
+\begin{table}[t]
+\centering
+\caption{Snapshots de Londres usados nos experimentos}
+\label{tab:cenarios}
+\begin{tabular}{lrrrrrr}
+\toprule
+Semana & Esta\c{c}\~oes & Formas & Pares & $L$ & $K$ & $C$ \\
+\midrule
+3 & 18 & 4 & 42  & 5 & 6  & 4 \\
+5 & 25 & 6 & 87  & 5 & 8  & 5 \\
+8 & 39 & 8 & 177 & 7 & 11 & 7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{AG contra a refer\^encia gulosa}
+
+A Tabela~\ref{tab:ag} resume os resultados com o tratamento por reparo. Em todos os cen\'arios e
+sementes o AG encontrou uma rede melhor que a gulosa. Na semana 3, a gulosa usou as 4 travessias, deixou 6 pares (12\% da
+demanda) sem caminho e pagou a penalidade correspondente; o AG atendeu toda a demanda. Nas semanas 5 e 8 as duas redes atendem todos os pares, e o ganho do AG vem
+do custo m\'edio dos caminhos: na semana 5, a melhor rede do AG tem custo m\'edio 632,6 contra 1156,0
+da gulosa, com 7\% a mais de trilho (8406 contra 7865). O desvio entre sementes ficou abaixo de 2,5\%
+da m\'edia, e o tempo cresce com o tamanho do mapa, chegando a 0,8~s na semana 8.
+
+\begin{table}[t]
+\centering
+\caption{Fitness do AG (reparo, 10 sementes) e da refer\^encia gulosa}
+\label{tab:ag}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+Sem. & Guloso & AG m\'edia $\pm$ dp & AG m\'in. & Redu\c{c}\~ao & Tempo \\
+\midrule
+3 & 1,1521 & 0,4198 $\pm$ 0,0054 & 0,4141 & 63,6\% & 0,14 s \\
+5 & 0,6597 & 0,4123 $\pm$ 0,0082 & 0,4023 & 37,5\% & 0,28 s \\
+8 & 0,6215 & 0,3870 $\pm$ 0,0071 & 0,3759 & 37,7\% & 0,81 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A Figura~\ref{fig:redes} mostra as duas redes da semana 5. A gulosa encadeia as linhas: cada linha
+nova come\c{c}a numa esta\c{c}\~ao j\'a atendida, e as demais esta\c{c}\~oes ficam numa \'unica linha; ela usa 4 das
+5 travessias. O AG sobrep\~oe linhas em esta\c{c}\~oes de baldea\c{c}\~ao (duas esta\c{c}\~oes s\~ao servidas por tr\^es
+linhas cada) e usa as 5 travessias.
+
+\begin{figure}[t]
+\centering
+\subfloat[Refer\^encia gulosa, $F=0{,}6597$]{\resizebox{0.95\linewidth}{!}{\input{figs/net_w5_guloso.tex}}}\\[4pt]
+\subfloat[AG (melhor semente), $F=0{,}4023$]{\resizebox{0.95\linewidth}{!}{\input{figs/net_w5_ag.tex}}}
+\caption{Redes para o snapshot da semana 5. Faixas azul-claras: costa do rio.}
+\label{fig:redes}
+\end{figure}
+
+\subsection{Penalidade contra reparo}
+
+\begin{table}[t]
+\centering
+\caption{Tratamento da restri\c{c}\~ao de travessias (10 sementes)}
+\label{tab:restricao}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Fitness final} & \multicolumn{2}{c}{Melhor inicial} \\
+Sem. & Reparo & Penalidade & Reparo & Penal. \\
+\midrule
+3 & 0,4198 $\pm$ 0,0054 & 0,4216 $\pm$ 0,0055 & 0,771 & 1,159 \\
+5 & 0,4123 $\pm$ 0,0082 & 0,4157 $\pm$ 0,0101 & 0,710 & 0,845 \\
+8 & 0,3870 $\pm$ 0,0071 & 0,3893 $\pm$ 0,0030 & 0,798 & 0,956 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O reparo terminou com m\'edia ligeiramente menor nos tr\^es cen\'arios (Tabela~\ref{tab:restricao}),
+mas a diferen\c{c}a \'e menor que um desvio-padr\~ao e n\~ao permite afirmar superioridade com 10 sementes.
+A diferen\c{c}a clara est\'a no in\'icio da busca: como toda a popula\c{c}\~ao inicial reparada \'e vi\'avel, o
+melhor indiv\'iduo inicial \'e bem melhor, e a converg\^encia nas primeiras gera\c{c}\~oes \'e mais r\'apida
+(Figura~\ref{fig:conv}). Ap\'os cerca de 10 gera\c{c}\~oes as curvas praticamente se sobrep\~oem: com
+penalidade alta, as redes invi\'aveis perdem todos os torneios e saem da popula\c{c}\~ao rapidamente.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=\linewidth, height=5cm, xlabel={Gera\c{c}\~ao}, ylabel={Melhor fitness (m\'edia)},
+  xmin=0, xmax=300, ymin=0.38, ymax=0.9, legend pos=north east, grid=major, grid style={gray!20},
+  y tick label style={/pgf/number format/.cd, use comma, fixed, precision=2}]
+\addplot[blue!80!black, thick] table[x=gen, y=repair] {figs/conv_w5.dat};
+\addplot[red!80!black, thick, dashed] table[x=gen, y=penalty] {figs/conv_w5.dat};
+\addplot[gray, dotted, thick, domain=0:300] {0.6597};
+\legend{Reparo, Penalidade, Guloso}
+\end{axis}
+\end{tikzpicture}
+\caption{Converg\^encia na semana 5: m\'edia, sobre 10 sementes, do melhor fitness vi\'avel por gera\c{c}\~ao.}
+\label{fig:conv}
+\end{figure}
+
+\subsection{Escolha do upgrade}
+
+A Tabela~\ref{tab:upgrade} mostra o melhor fitness de 5 sementes para cada op\c{c}\~ao de upgrade. Nas
+semanas 3 e 5 o estudo recomenda mais um t\'unel: com o rio dividindo o mapa, uma travessia a mais
+encurta mais caminhos do que uma linha a mais. Na semana 8 a linha n\~ao \'e oferecida, pois o estoque
+j\'a atingiu o teto de 7 linhas de Londres. Nesse cen\'ario, a op\c{c}\~ao com t\'unel ficou \emph{pior} que a
+linha de base, o que n\~ao pode ocorrer com o \'otimo, j\'a que um recurso a mais nunca piora a melhor
+rede. O resultado mostra o limite da recomenda\c{c}\~ao: diferen\c{c}as de 1--2\% est\~ao na faixa do ru\'ido
+entre execu\c{c}\~oes do AG.
+
+\begin{table}[t]
+\centering
+\caption{Estudo de upgrade: melhor fitness em 5 sementes (com a locomotiva da semana)}
+\label{tab:upgrade}
+\begin{tabular}{lccc}
+\toprule
+Sem. & Vag\~ao/baldea\c{c}\~ao & +1 linha & +1 t\'unel/ponte \\
+\midrule
+3 & 0,4145 & 0,4077 & \textbf{0,3989} \\
+5 & 0,4040 & 0,4024 & \textbf{0,3966} \\
+8 & \textbf{0,3759} & --- & 0,3812 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Verifica\c{c}\~ao no jogo}
+
+O mod confere, ao aplicar, se cada linha desenhada no jogo coincide com a do modelo (na mesma ordem
+ou invertida) e compara o n\'umero de travessias usadas pelo jogo com o calculado. Nos testes
+de aplica\c{c}\~ao realizados (snapshots iniciais do tutorial e de Londres) as linhas coincidiram e as
+travessias do jogo foram iguais \`as do modelo; a confer\^encia nos snapshots maiores fica registrada
+no log do mod a cada aplica\c{c}\~ao. Com o
+surgimento de esta\c{c}\~oes bloqueado, a rede aplicada pode ser observada operando com a demanda
+reiniciada.
+
+% ------------------------------------------------------------------
+\section{Conclus\~ao}
+
+O trabalho mostrou que um AG simples, com operadores sobre rotas e restri\c{c}\~oes tratadas por reparo
+ou penalidade, encontra em menos de um segundo redes substancialmente melhores que uma heur\'istica
+gulosa nos snapshots de Londres testados, com pouca varia\c{c}\~ao entre sementes. O reparo acelera o
+in\'icio da busca, mas os dois tratamentos chegam a resultados equivalentes. Rodar o AG para cada
+op\c{c}\~ao de upgrade d\'a uma recomenda\c{c}\~ao \'util quando a diferen\c{c}a entre as op\c{c}\~oes supera o ru\'ido do
+pr\'oprio AG.
+
+As limita\c{c}\~oes v\^em do modelo est\'atico: ele ignora capacidade dos trens, filas, linhas
+circulares, vag\~oes e o surgimento de novas esta\c{c}\~oes, e o custo de caminho \'e uma aproxima\c{c}\~ao de
+conectividade, n\~ao uma previs\~ao de tempo de viagem ou de risco de superlota\c{c}\~ao. Os experimentos
+cobrem uma cidade e um mapa. Como trabalhos futuros, ficam a inclus\~ao de capacidade e frequ\^encia
+no fitness, a avalia\c{c}\~ao em outras cidades e uma busca local ap\'os o AG, al\'em de mais sementes no
+estudo de upgrade para separar as op\c{c}\~oes com signific\^ancia estat\'istica.
+
+O c\'odigo-fonte, os snapshots e os resultados est\~ao em
+\url{https://github.com/Gaok1/minimetro-mod}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

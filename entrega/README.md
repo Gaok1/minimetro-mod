@@ -18,8 +18,8 @@
 
 - [ ] Confirmar o parecer da proposta e o recorte adotado no artigo.
 - [ ] Conferir o código-fonte e registrar o commit correspondente à versão entregue.
-- [ ] Registrar o cenário reproduzível, as configurações, os resultados e as limitações do estudo experimental.
-- [ ] Finalizar o artigo no modelo escolhido, com ao menos dois trabalhos relacionados publicados em revistas científicas a partir de 2023.
+- [x] Registrar o cenário reproduzível, as configurações, os resultados e as limitações do estudo experimental.
+- [ ] Compilar o artigo (IEEE, `artigo/main.tex`), revisar o texto e completar os autores do grupo. Três trabalhos relacionados de revistas a partir de 2023 já estão citados.
 - [ ] Conferir como disponibilizar o código e o artigo pela caixa de texto do Canvas.
 
-O mod captura o snapshot com o mapa congelado, roda o algoritmo genético e a referência gulosa com o fitness estático e aplica a rede reiniciando a demanda de todas as estações. Falta rodar os experimentos num snapshot de Londres (ver [experimentos](experimentos/)).
+O mod captura o snapshot com o mapa congelado, roda o algoritmo genético e a referência gulosa com o fitness estático e aplica a rede reiniciando a demanda de todas as estações. Os experimentos em três snapshots de Londres estão em [experimentos](experimentos/).
