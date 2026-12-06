@@ -18,9 +18,11 @@ namespace MiniMetroGA
 
         private GaWindow _window;
         private Hud _hud;
+        private Control.AutoCapture _capture;
 
         private void Awake()
         {
+            _capture = Control.AutoCapture.TryCreate();
             _hud = new Hud();
             _window = new GaWindow { Visible = true, Hud = _hud };
             _hud.Say("MiniMetroGA " + ModInfo.Version + " carregado", UI.Theme.Accent);
@@ -33,6 +35,7 @@ namespace MiniMetroGA
             {
                 GameHook.Refresh();
                 StationFreeze.Tick(GameHook.Current);
+                if (_capture != null) _capture.Tick();
 
                 // o indice do chip acompanha a ordem dos atalhos no Hud
                 if (Input.GetKeyDown(ToggleKey)) { _window.Visible = !_window.Visible; _hud.FlashKey(0); }

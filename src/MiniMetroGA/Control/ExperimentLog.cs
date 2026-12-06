@@ -39,6 +39,24 @@ namespace MiniMetroGA.Control
             }
         }
 
+        /// <summary>Grava em experiments/snapshots/&lt;nome&gt;.txt (captura automatica).</summary>
+        public static string SaveSnapshot(Problem p, string name)
+        {
+            try
+            {
+                string dir = Path.Combine(Folder, "snapshots");
+                Directory.CreateDirectory(dir);
+                string path = Path.Combine(dir, name + ".txt");
+                using (var w = new StreamWriter(path, false)) w.Write(ProblemFile.Write(p));
+                return path;
+            }
+            catch (Exception e)
+            {
+                Log.Warn("Nao gravei o snapshot: " + e.Message);
+                return null;
+            }
+        }
+
         public static void AppendRun(OptimizerSession s, bool interrupted)
         {
             try

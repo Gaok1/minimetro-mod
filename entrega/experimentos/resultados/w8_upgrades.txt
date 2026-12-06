@@ -1,0 +1,7 @@
+﻿problema london: 39 estacoes, 8 formas, 177 pares, 7 linhas, 7 travessias, 48 trechos de costa
+AG: populacao 80, geracoes 300, mutacao 0.3000, elitismo 2, torneio 3, crossover 0.8000, restricao reparo
+
+estudo de upgrade: 5 semente(s) por opcao a partir de 1, 8099 ms
+  vagao/baldeacao  melhor F 0.3759   L1:26-22-13 | L2:30-19-21-14-32-27-34 | L3:13-3-1-15-20 | L4:2-1-0-5-35-26-29-10-11-25-31 | L5:38-23-29-37-28-11-9-30-12-18-17 | L6:16-24-17-6-4-0-30-21-33 | L7:36-29-7-8-0-9
+  tunel/ponte      melhor F 0.3812   L1:4-0-30-12-18-14-21-19 | L2:32-33-14-12-17 | L3:34-27-18-24-16-17-6-20-15-1 | L4:30-19-31-28-37-29 | L5:29-26-35-7-5-1-2-4 | L6:30-9-25-11-10-29-36 | L7:26-22-13-3-1-0-8-7-10-29-23-38
+recomendacao: vagao/baldeacao (linha e tunel nao melhoram a rede deste snapshot)

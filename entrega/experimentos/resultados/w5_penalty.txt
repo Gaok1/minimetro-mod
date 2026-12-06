@@ -1,0 +1,29 @@
+﻿problema london: 25 estacoes, 6 formas, 87 pares, 5 linhas, 5 travessias, 48 trechos de costa
+AG: populacao 80, geracoes 300, mutacao 0.3000, elitismo 2, torneio 3, crossover 0.8000, restricao penalidade
+
+guloso semente -   F 0.6597 (inicial -)  custo medio 1155.9819  sem caminho 0 pares (0.0%)  trilho 7864.8232  travessias 4  linhas 5  0 ms
+       L1:1-15-2-4-6 | L2:6-20-17-18-12-21 | L3:21-19-9-0-8-11 | L4:21-14-24-16-3-13 | L5:8-5-7-10-23-22
+AG     semente 1   F 0.4163 (inicial 0.9716)  custo medio 670.8820  sem caminho 0 pares (0.0%)  trilho 7889.0873  travessias 5  linhas 5  421 ms
+       L1:1-2-4-6-16 | L2:20-15-1-0-8-11-10-23 | L3:4-12-18-17-24-16 | L4:18-14-21-19-9-8-5 | L5:22-13-3-1-15-2-8-7
+AG     semente 2   F 0.3996 (inicial 0.6933)  custo medio 643.8611  sem caminho 0 pares (0.0%)  trilho 7576.9553  travessias 5  linhas 5  238 ms
+       L1:8-9-19-21-14 | L2:1-2-4-0-8-11-10-23 | L3:6-20-15-1-3-13-22 | L4:12-17-24-16 | L5:10-7-5-1-0-9-12-18-17
+AG     semente 3   F 0.4211 (inicial 0.7008)  custo medio 662.6063  sem caminho 0 pares (0.0%)  trilho 8784.0620  travessias 5  linhas 5  297 ms
+       L1:18-12-4-20-6-17-24 | L2:16-6-4-15-1-3-13-22 | L3:0-8-11 | L4:12-17-18-14-21-19-9-8-5 | L5:23-10-7-8-4-2-1-0-9
+AG     semente 4   F 0.4053 (inicial 0.6538)  custo medio 645.1096  sem caminho 0 pares (0.0%)  trilho 8080.5087  travessias 5  linhas 4  285 ms
+       L1:20-15-1-0-9 | L3:22-13-3-1-2-4-6-17-18 | L4:15-1-5-7-10-23-11-8-0 | L5:16-24-17-12-18-14-21-19-9-8-5
+AG     semente 5   F 0.4239 (inicial 0.6617)  custo medio 664.1449  sem caminho 0 pares (0.0%)  trilho 8980.5087  travessias 5  linhas 5  291 ms
+       L1:22-13-3-5-7-10 | L2:1-2-4-6-20-16-24-17-18 | L3:17-12-14-21-19-9-0-8-11-10-23 | L4:18-12-9-8-5-0-2-1-15 | L5:15-3
+AG     semente 6   F 0.4080 (inicial 1.1220)  custo medio 635.8667  sem caminho 0 pares (0.0%)  trilho 8818.3766  travessias 5  linhas 4  282 ms
+       L1:0-1-5-8-10-23 | L2:7-0-9-12-17-24-16-20 | L4:1-2-6-17-18-14-21-19-9-8 | L5:11-8-0-4-2-15-1-3-13-22
+AG     semente 7   F 0.4124 (inicial 0.9528)  custo medio 660.2021  sem caminho 0 pares (0.0%)  trilho 8039.0873  travessias 5  linhas 5  267 ms
+       L1:9-0-8-11 | L2:6-20-15-1-5-8-7-10-23 | L3:4-2-1-0 | L4:8-9-19-21-14-18 | L5:22-13-3-1-15-4-12-18-17-24-16-6
+AG     semente 8   F 0.4122 (inicial 0.7187)  custo medio 656.7878  sem caminho 0 pares (0.0%)  trilho 8181.9805  travessias 5  linhas 4  268 ms
+       L1:7-11-8-0-2 | L2:14-21-19-9-12-18-17-6-2-20-16-24 | L4:22-13-3-15-1 | L5:23-10-8-9-0-5-3-1-2-4
+AG     semente 9   F 0.4256 (inicial 1.0559)  custo medio 668.4884  sem caminho 0 pares (0.0%)  trilho 8934.0620  travessias 5  linhas 5  278 ms
+       L1:12-4-6-17 | L2:16-20-6 | L3:24-17-18-14-21-19-9-0-1-2 | L4:22-13-3-1-7-23-10-11-8-0-12-18-17 | L5:10-7-8-5-1-15
+AG     semente 10  F 0.4321 (inicial 0.9236)  custo medio 656.9947  sem caminho 0 pares (0.0%)  trilho 10156.2446  travessias 5  linhas 5  315 ms
+       L1:10-11-8-5-1-15-22-13-3-0-9 | L2:7-11-8-0-4-20-16 | L3:23-11-9-19 | L4:17-18-12-4-6-2-1-3-13 | L5:19-21-14-18-17-24-16
+
+AG em 10 sementes: media 0.4156, desvio 0.0101, min 0.3996, max 0.4321 | guloso 0.6597 | AG melhor que o guloso em 10/10
+CSV: D:\minimetro-mod\entrega\experimentos\resultados\w5_penalty.csv
+convergencia: D:\minimetro-mod\entrega\experimentos\resultados\w5_penalty_conv.csv

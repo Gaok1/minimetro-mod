@@ -15,7 +15,7 @@ namespace MiniMetroGA.Bench
     /// no mesmo snapshot, com os mesmos recursos e o mesmo fitness.
     ///
     ///   mmga-bench problema.txt [--seeds 1-10] [--pop 80] [--gens 300] [--mut 0.3] [--csv saida.csv]
-    ///                           [--constraint repair|penalty] [--upgrades N]
+    ///                           [--history convergencia.csv] [--constraint repair|penalty] [--upgrades N]
     ///
     /// --upgrades N: em vez da comparacao com o guloso, roda o estudo do upgrade
     /// da semana (locomotiva + vagao/baldeacao, linha ou tunel/ponte) com N
@@ -27,7 +27,7 @@ namespace MiniMetroGA.Bench
         {
             if (args.Length == 0 || args[0] == "-h" || args[0] == "--help")
             {
-                Console.WriteLine("uso: mmga-bench <problema.txt> [--seeds 1-10] [--pop 80] [--gens 300] [--mut 0.3] [--csv saida.csv] [--constraint repair|penalty] [--upgrades N]");
+                Console.WriteLine("uso: mmga-bench <problema.txt> [--seeds 1-10] [--pop 80] [--gens 300] [--mut 0.3] [--csv saida.csv] [--history conv.csv] [--constraint repair|penalty] [--upgrades N]");
                 return 1;
             }
 
@@ -37,7 +37,7 @@ namespace MiniMetroGA.Bench
 
             var param = new GaParameters();
             int seedFrom = 1, seedTo = 10;
-            string csv = null;
+            string csv = null, history = null;
             int upgradeSeeds = 0;
             for (int i = 1; i + 1 < args.Length; i += 2)
             {
@@ -49,6 +49,7 @@ namespace MiniMetroGA.Bench
                     case "--gens": param.Generations = int.Parse(v); break;
                     case "--mut": param.MutationRate = double.Parse(v, CultureInfo.InvariantCulture); break;
                     case "--csv": csv = v; break;
+                    case "--history": history = v; break;
                     case "--constraint":
                         if (v == "penalty") param.Constraint = ConstraintHandling.Penalty;
                         else if (v == "repair") param.Constraint = ConstraintHandling.Repair;
@@ -80,6 +81,7 @@ namespace MiniMetroGA.Bench
             rows.Add(Row("guloso", "", double.NaN, ge, greedyMs, greedy));
 
             var finals = new List<double>();
+            var hist = new List<string> { "semente,geracao,melhor,media" };
             for (int seed = seedFrom; seed <= seedTo; seed++)
             {
                 var p = param.Clone();
@@ -93,6 +95,8 @@ namespace MiniMetroGA.Bench
                 finals.Add(e.Fitness);
                 Print("AG", seed.ToString(), ga.InitialFitness, e, ms, best);
                 rows.Add(Row("AG", seed.ToString(), ga.InitialFitness, e, ms, best));
+                for (int g = 0; g < ga.BestHistory.Count; g++)
+                    hist.Add(seed + "," + g + "," + F(ga.BestHistory[g]) + "," + F(ga.MeanHistory[g]));
             }
 
             if (finals.Count > 0)
@@ -114,6 +118,11 @@ namespace MiniMetroGA.Bench
             {
                 File.WriteAllText(csv, string.Join("\n", rows) + "\n", Encoding.UTF8);
                 Console.WriteLine("CSV: " + Path.GetFullPath(csv));
+            }
+            if (history != null)
+            {
+                File.WriteAllText(history, string.Join("\n", hist) + "\n", Encoding.UTF8);
+                Console.WriteLine("convergencia: " + Path.GetFullPath(history));
             }
             return 0;
         }
