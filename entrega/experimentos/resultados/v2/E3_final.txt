@@ -1,0 +1,28 @@
+﻿60 tarefas em 24 threads (3 problema(s), sementes 1-20)
+  3/60 (31s)
+  6/60 (49s)
+  9/60 (51s)
+  12/60 (52s)
+  15/60 (56s)
+  18/60 (58s)
+  21/60 (83s)
+  24/60 (94s)
+  27/60 (102s)
+  30/60 (103s)
+  33/60 (109s)
+  36/60 (112s)
+  39/60 (124s)
+  42/60 (130s)
+  45/60 (131s)
+  48/60 (136s)
+  51/60 (204s)
+  54/60 (211s)
+  57/60 (214s)
+  60/60 (223s)
+pronto em 223.2 s
+CSV: D:\minimetro-mod\entrega\experimentos\resultados\v2\E3_final.csv
+
+problema               metodo      pop  gens elite   k    cx   mut |    media       dp  mediana      min  tempo_s
+london_w3_s1           AG          500  2000     5   2  0.80  0.80 | 0.4103 0.0028 0.4099 0.4049    27.05
+london_w5_s1           AG          500  2000     5   2  0.80  0.80 | 0.3950 0.0035 0.3954 0.3893    50.46
+london_w8_s1           AG          500  2000     5   2  0.80  0.80 | 0.3709 0.0042 0.3710 0.3634   119.37

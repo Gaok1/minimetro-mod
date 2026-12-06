@@ -4,6 +4,9 @@
 \usepackage[brazil]{babel}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{multirow}
+% \input e protegido no LaTeX atual e quebra \midrule dentro de tabular; \@@input nao
+\makeatletter\newcommand{\tabinput}[1]{\@@input #1 }\makeatother
 \usepackage{graphicx}
 \usepackage[caption=false,font=footnotesize]{subfig}
 \usepackage{url}
@@ -28,14 +31,15 @@ Este trabalho aplica um algoritmo gen\'etico (AG) ao desenho de linhas de metr\^
 recursos dispon\'iveis (linhas, locomotivas, t\'uneis e pontes), a costa dos rios e a taxa
 prevista de passageiros de cada par origem--forma de destino. Sobre esse modelo est\'atico, o
 AG minimiza o custo m\'edio dos caminhos ponderado pela demanda, o comprimento total de trilho e
-a demanda sem caminho, respeitando o limite de linhas e de travessias de rio. Duas formas de
-tratar a restri\c{c}\~ao de travessias s\~ao comparadas: penalidade e reparo. Em tr\^es snapshots
-de Londres (18, 25 e 39 esta\c{c}\~oes), o AG superou uma refer\^encia gulosa por vizinho mais
-pr\'oximo nas 10 sementes de cada cen\'ario, reduzindo o fitness em 38\% a 64\%, com execu\c{c}\~oes
-de 0,14 a 0,8~s. Penalidade e reparo chegaram a resultados equivalentes. O mesmo AG, executado
-para cada op\c{c}\~ao do upgrade semanal do jogo, foi usado para recomendar entre mais uma linha e
-mais um t\'unel.
-\end{abstract}
+a demanda sem caminho, respeitando o limite de linhas e de travessias de rio; a avalia\c{c}\~ao do
+fitness \'e paralela e determin\'istica. Em tr\^es snapshots de Londres (18, 25 e 39 esta\c{c}\~oes),
+o AG superou uma refer\^encia gulosa em todas as sementes, reduzindo o fitness em 38\% a 64\%, e
+uma busca aleat\'oria de mesmo or\c{c}amento em 15\% a 25\%. Um estudo de par\^ametros com 2\,400
+execu\c{c}\~oes mostrou que a taxa de muta\c{c}\~ao e o tamanho do torneio pesam mais que a popula\c{c}\~ao e
+que o elitismo: a configura\c{c}\~ao ajustada melhorou a base em 2,6\% a 4,5\% ($p<0{,}001$) e igualou,
+com um quinto das avalia\c{c}\~oes, a configura\c{c}\~ao com popula\c{c}\~ao 2000 e 3000 gera\c{c}\~oes. Penalidade e reparo da restri\c{c}\~ao
+de travessias chegaram a resultados equivalentes, e o mesmo AG foi usado para recomendar o
+upgrade semanal do jogo.\end{abstract}
 
 \begin{IEEEkeywords}
 algoritmo gen\'etico, desenho de rede de transporte, roteamento de linhas, restri\c{c}\~oes, Mini Metro
@@ -60,8 +64,9 @@ Este trabalho tem como objetivo, \textbf{dado um snapshot fixo do Mini Metro, en
 configura\c{c}\~ao de linhas com um algoritmo gen\'etico}. As contribui\c{c}\~oes s\~ao: (i) um modelo
 est\'atico do jogo, extra\'ido por um mod que congela o mapa e reinicia a demanda ao aplicar a
 solu\c{c}\~ao; (ii) um AG com operadores sobre rotas e dois tratamentos da restri\c{c}\~ao de travessias;
-(iii) uma compara\c{c}\~ao com uma heur\'istica gulosa em tr\^es snapshots de Londres; e (iv) o uso do
-AG para escolher o upgrade semanal do jogo.
+(iii) uma compara\c{c}\~ao com uma heur\'istica gulosa e com busca aleat\'oria em tr\^es snapshots de
+Londres; (iv) um estudo de par\^ametros (popula\c{c}\~ao, gera\c{c}\~oes, elitismo, torneio, cruzamento e
+muta\c{c}\~ao) com avalia\c{c}\~ao paralela; e (v) o uso do AG para escolher o upgrade semanal do jogo.
 
 % ------------------------------------------------------------------
 \section{Revis\~ao da literatura}
@@ -88,6 +93,63 @@ por forma, linhas abertas com um trem, limite de t\'uneis), e por priorizar a re
 o snapshot \'e um arquivo de texto e o mesmo c\'odigo roda dentro e fora do jogo.
 
 % ------------------------------------------------------------------
+\section{O jogo Mini Metro}
+\label{sec:jogo}
+
+Mini Metro~\cite{minimetro} \'e um jogo de estrat\'egia em tempo real em que o jogador projeta o
+metr\^o de uma cidade estilizada (Londres, Paris, Nova York, entre outras). A tela mostra um mapa
+com rios e as esta\c{c}\~oes, desenhadas como formas geom\'etricas: c\'irculo, tri\^angulo e quadrado
+s\~ao comuns; pent\'agono, estrela, losango, cruz e outras aparecem raramente, em geral uma por
+mapa. As regras que importam para este trabalho s\~ao:
+\begin{itemize}
+  \item \textbf{Esta\c{c}\~oes surgem com o tempo.} O jogo come\c{c}a com tr\^es esta\c{c}\~oes e abre
+    outras segundo uma agenda pr\'opria da cidade; a \'area vis\'ivel do mapa se amplia \`a medida que
+    a partida avan\c{c}a.
+  \item \textbf{Passageiros querem uma forma, n\~ao uma esta\c{c}\~ao.} Cada passageiro nasce numa
+    esta\c{c}\~ao com o s\'imbolo de uma forma diferente da dela e desce em \emph{qualquer} esta\c{c}\~ao
+    daquela forma. A taxa de nascimento depende da forma de origem e de destino (formas raras
+    atraem muitos passageiros, mas geram poucos), da posi\c{c}\~ao da esta\c{c}\~ao e de uma tens\~ao que
+    cresce a cada semana.
+  \item \textbf{Linhas e trens.} O jogador liga esta\c{c}\~oes arrastando uma linha colorida por
+    elas, na ordem desejada. Cada linha precisa de ao menos uma locomotiva, que vai e volta pelo
+    trajeto; vag\~oes aumentam a capacidade do trem. Uma esta\c{c}\~ao servida por duas linhas permite
+    baldea\c{c}\~ao, e o passageiro escolhe sozinho um caminho at\'e a forma desejada.
+  \item \textbf{Recursos limitados.} O n\'umero de linhas, locomotivas, vag\~oes e t\'uneis (ou
+    pontes, conforme a cidade) \'e finito, e todo trecho de linha que atravessa um rio consome um
+    t\'unel. Toda segunda-feira o jogo d\'a uma locomotiva e oferece uma escolha entre dois itens
+    (linha, vag\~ao, baldea\c{c}\~ao refor\c{c}ada ou t\'unel); cada cidade tem um teto de linhas.
+  \item \textbf{Fim de jogo.} Se a fila de uma esta\c{c}\~ao passa da capacidade por tempo demais, a
+    partida termina. A pontua\c{c}\~ao \'e o n\'umero de passageiros entregues.
+\end{itemize}
+O desafio do jogador \'e, portanto, um problema de desenho de rede: com poucos recursos, ligar as
+esta\c{c}\~oes de modo que todo passageiro chegue a alguma esta\c{c}\~ao da forma que quer, por um
+caminho curto e com poucas baldea\c{c}\~oes. A Tabela~\ref{tab:mapa} resume como cada elemento do
+jogo entra (ou n\~ao) no modelo da Se\c{c}\~ao~\ref{sec:modelo}.
+
+\begin{table}[t]
+\centering
+\caption{Do jogo ao modelo est\'atico}
+\label{tab:mapa}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{p{0.36\linewidth}p{0.58\linewidth}}
+\toprule
+Jogo & Modelo \\
+\midrule
+Esta\c{c}\~ao aberta & ponto $p_i$ com forma $f_i$ (conjunto $S$) \\
+Passageiro de $o$ para a forma $\phi$ & par de demanda $k=(o,\phi)$ com peso $w_k$ (passageiros/dia previstos) \\
+Linha desenhada & sequ\^encia de esta\c{c}\~oes $r_j$ (linha aberta) \\
+Locomotiva & uma por linha: limita o n\'umero de linhas \\
+Linhas no estoque e teto da cidade & limitam o n\'umero de linhas \\
+T\'uneis/pontes & or\c{c}amento $C$ de trechos sobre a \'agua \\
+Tempo de viagem & comprimento octilinear do trilho \\
+Espera na baldea\c{c}\~ao & custo fixo $\tau$ por troca de linha \\
+Vag\~oes, capacidade, filas & ignorados (sem capacidade) \\
+Esta\c{c}\~oes futuras & ignoradas (mapa congelado) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ------------------------------------------------------------------
 \section{Metodologia}
 
 \subsection{Captura do snapshot}
@@ -101,54 +163,171 @@ desenha as linhas do AG; a partir da\'i o jogo gera passageiros na mesma taxa us
 Para os experimentos, uma rotina autom\'atica abre a cidade com uma semente de mapa fixa, avan\c{c}a o
 rel\'ogio at\'e a semana desejada, concede os upgrades das semanas puladas e grava o snapshot.
 
-\subsection{Modelo}
+\subsection{Modelo matem\'atico}
+\label{sec:modelo}
 
-Sejam $S$ o conjunto de $n$ esta\c{c}\~oes, cada uma com posi\c{c}\~ao $p_i$ e forma $f_i$, e $\Phi$ o
-conjunto de formas presentes. A demanda \'e um conjunto de pares $k=(o,\phi)$, com origem
-$o \in S$ e forma de destino $\phi \in \Phi$, $\phi \ne f_o$, e peso $w_k$ igual \`a taxa prevista
-de passageiros por dia. A taxa vem da tabela de gera\c{c}\~ao do pr\'oprio jogo (passageiros por dia de
-cada forma de origem para cada forma de destino), multiplicada pela escala da cidade, pela
-centralidade da esta\c{c}\~ao e pela tens\~ao do rel\'ogio no instante do snapshot. Filas, lota\c{c}\~ao e
-hist\'orico n\~ao entram no modelo.
+O modelo descreve o \emph{instante} do snapshot: as esta\c{c}\~oes abertas, a demanda prevista
+para aquele momento e o estoque de recursos. Ele responde a uma pergunta simples: dada uma rede
+de linhas, qu\~ao f\'acil \'e para os passageiros chegarem aonde querem, e quanto trilho isso custa?
 
-Uma solu\c{c}\~ao \'e uma rede $R=\{r_1,\dots,r_m\}$ de linhas abertas, cada uma uma sequ\^encia de pelo
-menos duas esta\c{c}\~oes distintas, operada por um trem. As restri\c{c}\~oes s\~ao:
-\begin{align}
-  m &\le \min(L, K, L_{\max}) \label{eq:lines}\\
-  \textstyle\sum_{r \in R} \chi(r) &\le C \label{eq:cross}
-\end{align}
-em que $L$ \'e o estoque de linhas, $K$ o de locomotivas, $L_{\max}$ o teto da cidade, $C$ o estoque
-de t\'uneis e pontes e $\chi(r)$ o n\'umero de trechos de $r$ que cruzam \'agua. Como no jogo, o trilho
-entre duas esta\c{c}\~oes segue um tra\c{c}ado octilinear, com comprimento
-$d(i,j)=\max(\Delta x,\Delta y)+(\sqrt{2}-1)\min(\Delta x,\Delta y)$; um trecho precisa de travessia
-quando esse tra\c{c}ado cruza a costa.
+\textbf{Dados.} As esta\c{c}\~oes formam o conjunto $S=\{1,\dots,n\}$; a esta\c{c}\~ao $i$ tem posi\c{c}\~ao
+$p_i=(x_i,y_i)$ no mapa e forma $f_i \in \Phi$, sendo $\Phi$ o conjunto de formas presentes. Os
+recursos s\~ao o estoque de linhas $L$, de locomotivas $T$, o teto de linhas da cidade $L_{\max}$ e o
+estoque de t\'uneis e pontes $C$. Como cada linha precisa de um trem, a rede pode ter no m\'aximo
+$M=\min(L,T,L_{\max})$ linhas. Seja ainda $D$ a diagonal do ret\^angulo que cont\'em todas as
+esta\c{c}\~oes; ela serve de r\'egua para que os pesos valham para qualquer cidade.
 
-O custo de um par $k$ \'e o do caminho m\'inimo da origem at\'e a esta\c{c}\~ao mais pr\'oxima da forma
-$\phi$, calculado por Dijkstra sobre estados (linha, posi\c{c}\~ao): andar custa a dist\^ancia de trilho e
-cada baldea\c{c}\~ao custa $0{,}10\,D$, sendo $D$ a diagonal do ret\^angulo que cont\'em as esta\c{c}\~oes. Com
-$A$ os pares atendidos, o fitness a minimizar \'e
+\textbf{Geometria.} No jogo, o trilho entre duas esta\c{c}\~oes vizinhas numa linha \'e desenhado com
+trechos horizontais, verticais e a 45$^\circ$. O comprimento desse tra\c{c}ado \'e
 \begin{equation}
-  F(R) = \frac{\bar c}{D} + 0{,}02\,\frac{\ell(R)}{D} + 5\,u(R),
-  \qquad \bar c = \frac{\sum_{k \in A} w_k c_k}{\sum_{k \in A} w_k},
+  d(i,j)=\max(\Delta x,\Delta y)+(\sqrt{2}-1)\min(\Delta x,\Delta y),
+  \label{eq:dist}
+\end{equation}
+com $\Delta x=|x_i-x_j|$ e $\Delta y=|y_i-y_j|$. O indicador $\chi(i,j)\in\{0,1\}$ vale 1 quando o
+tra\c{c}ado cruza a costa de um rio, isto \'e, quando o trecho consome um t\'unel ou ponte; a costa
+\'e lida do pr\'oprio jogo como uma lista de segmentos, e o teste \'e uma interse\c{c}\~ao de segmentos.
+
+\textbf{Demanda.} Como o passageiro quer uma \emph{forma}, a demanda \'e indexada por pares
+$k=(o,\phi)$: origem $o\in S$ e forma de destino $\phi\in\Phi$, $\phi\neq f_o$. O peso do par \'e a
+taxa prevista de passageiros por dia, calculada como o jogo calcula:
+\begin{equation}
+  w_{(o,\phi)} = g(f_o,\phi)\cdot \sigma \cdot \kappa_o \cdot \theta(t),
+  \label{eq:demanda}
+\end{equation}
+em que $g$ \'e a tabela de gera\c{c}\~ao do jogo (passageiros por dia de cada forma de origem para cada
+forma de destino), $\sigma$ \'e a escala da cidade, $\kappa_o$ \'e a centralidade da esta\c{c}\~ao (as do
+centro geram mais) e $\theta(t)$ \'e a tens\~ao do rel\'ogio no instante $t$ do snapshot, que cresce a
+cada semana. Filas, lota\c{c}\~ao e passageiros j\'a esperando n\~ao entram no modelo: ao aplicar a
+solu\c{c}\~ao, o mod zera as filas, e a partir da\'i a gera\c{c}\~ao segue exatamente \eqref{eq:demanda}.
+
+\textbf{Decis\~ao.} Uma solu\c{c}\~ao \'e uma rede $R=(r_1,\dots,r_M)$ com uma posi\c{c}\~ao por linha
+poss\'ivel. Cada posi\c{c}\~ao est\'a vazia ou guarda uma linha aberta $r=(s_1,s_2,\dots,s_q)$, a
+sequ\^encia de esta\c{c}\~oes na ordem em que o trem passa, com $q\ge 2$ esta\c{c}\~oes distintas. O
+comprimento e as travessias de uma linha s\~ao
+\begin{equation}
+  \ell(r)=\sum_{a=1}^{q-1} d(s_a,s_{a+1}), \qquad \chi(r)=\sum_{a=1}^{q-1}\chi(s_a,s_{a+1}),
+\end{equation}
+e $\ell(R)=\sum_j \ell(r_j)$ \'e o trilho total. Uma esta\c{c}\~ao pode ficar fora de todas as linhas
+(o jogo permite); isso n\~ao \'e proibido, mas os pares que dependem dela ficam sem caminho e pagam
+na fun\c{c}\~ao objetivo.
+
+\textbf{Caminho de um passageiro.} Para medir o servi\c{c}o, constr\'oi-se um grafo cujos v\'ertices s\~ao
+os pares (linha $j$, posi\c{c}\~ao $a$), isto \'e, ``estar na esta\c{c}\~ao $s_a$ dentro do trem da linha
+$j$''. Andar entre posi\c{c}\~oes vizinhas da mesma linha custa $d(s_a,s_{a+1})$, nos dois sentidos,
+pois o trem vai e volta. Trocar de linha numa esta\c{c}\~ao servida por mais de uma linha custa
+$\tau=0{,}10\,D$: \'e o tempo de esperar o pr\'oximo trem, que o modelo est\'atico n\~ao conhece e
+aproxima por uma constante. O passageiro de $o$ come\c{c}a, sem custo, em qualquer v\'ertice da
+esta\c{c}\~ao $o$. Com $\mathrm{dist}_R(o,i)$ o caminho m\'inimo at\'e algum v\'ertice da esta\c{c}\~ao $i$
+(Dijkstra a partir de $o$), o custo do par \'e o da esta\c{c}\~ao mais pr\'oxima com a forma desejada:
+\begin{equation}
+  c_k(R)=\min_{i\in S:\ f_i=\phi,\ i\neq o}\ \mathrm{dist}_R(o,i),
+  \label{eq:custo}
+\end{equation}
+igual a $+\infty$ se nenhuma esta\c{c}\~ao da forma $\phi$ \'e alcan\c{c}\'avel. O m\'inimo sobre as
+esta\c{c}\~oes da forma reproduz a regra do jogo: o passageiro desce na primeira que o atende. Os pares
+com custo finito formam o conjunto $A(R)$ dos atendidos.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,st/.style={draw,thick,fill=white,inner sep=2.2pt}]
+  \draw[red!80!black,line width=2.2pt] (0,0) -- (3,0);
+  \draw[blue!80!black,line width=2.2pt] (3,0.08) -- (3,2.5);
+  \node[st,circle] (a) at (0,0) {};
+  \node[st,regular polygon,regular polygon sides=3,inner sep=1.4pt] (b) at (3,0) {};
+  \node[st,rectangle,minimum size=7pt] (c) at (3,2.5) {};
+  \node[below=3pt] at (a) {$A$};
+  \node[below right=1pt] at (b) {$B$};
+  \node[right=3pt] at (c) {$C$};
+  \node[below] at (1.5,0) {\footnotesize $d=3$};
+  \node[right] at (3.05,1.25) {\footnotesize $d=2{,}5$};
+  \draw[->,gray,dashed] (0.3,0.35) .. controls (2.4,0.5) .. (2.75,0.3);
+  \draw[->,gray,dashed] (3.35,0.35) .. controls (3.45,1.4) .. (3.3,2.2);
+  \node[gray] at (3.9,0.35) {\footnotesize $+\tau$};
+\end{tikzpicture}
+\caption{Exemplo: linha vermelha $A$--$B$ e azul $B$--$C$. O passageiro do c\'irculo $A$ que quer
+um quadrado anda 3 na vermelha, troca em $B$ (custo $\tau$) e anda 2,5 na azul.}
+\label{fig:exemplo}
+\end{figure}
+
+\textbf{Exemplo.} Na Figura~\ref{fig:exemplo}, $D=\sqrt{3^2+2{,}5^2}\approx 3{,}91$ e
+$\tau\approx 0{,}39$. O passageiro de $A$ que quer um quadrado s\'o tem $C$ como destino:
+$c=3+0{,}39+2{,}5=5{,}89$. Se as duas linhas fossem uma s\'o ($A$--$B$--$C$), o trilho seria o mesmo
+e o custo cairia para $5{,}5$, sem baldea\c{c}\~ao, e ainda sobraria uma linha no estoque. J\'a o
+passageiro de $C$ que quer um tri\^angulo vai direto a $B$ ($c=2{,}5$): a forma, e n\~ao a esta\c{c}\~ao,
+define o destino.
+
+\textbf{Fun\c{c}\~ao objetivo.} O fitness, a minimizar, soma tr\^es termos adimensionais:
+\begin{equation}
+  F(R)=\underbrace{\frac{\bar c(R)}{D}}_{\text{caminho}}
+      +\underbrace{\lambda\,\frac{\ell(R)}{D}}_{\text{trilho}}
+      +\underbrace{\mu\,u(R)}_{\text{sem caminho}},
   \label{eq:fitness}
 \end{equation}
-em que $\ell(R)$ \'e o comprimento total de trilho e $u(R)$ a fra\c{c}\~ao da demanda sem caminho. Uma
-rede que n\~ao atende ningu\'em vale 5, mais do que qualquer rede razo\'avel. Redes que violam
-\eqref{eq:cross} valem $1000$ mais o excesso de travessias.
+\begin{equation}
+  \bar c(R)=\frac{\sum_{k\in A(R)} w_k\,c_k(R)}{\sum_{k\in A(R)} w_k},\qquad
+  u(R)=\frac{\sum_{k\notin A(R)} w_k}{\sum_{k} w_k},
+\end{equation}
+com $\lambda=0{,}02$ e $\mu=5$. Cada termo tem um papel:
+\begin{itemize}
+  \item \textbf{Caminho} ($\bar c/D$): custo m\'edio dos caminhos, ponderado pela demanda, em
+    fra\c{c}\~oes da diagonal do mapa. Pares com muitos passageiros pesam mais. \'E o objetivo
+    principal: caminhos curtos e com poucas baldea\c{c}\~oes significam passageiros entregues mais
+    r\'apido, filas menores e menos risco de lota\c{c}\~ao, que \'e como o jogo termina. A m\'edia
+    considera s\'o os pares atendidos, pois o custo dos outros \'e infinito.
+  \item \textbf{Trilho} ($\lambda\,\ell/D$): o comprimento total, tamb\'em em diagonais. No jogo,
+    linha longa significa trem que demora a voltar, logo mais espera em cada esta\c{c}\~ao. Com
+    $\lambda=0{,}02$, acrescentar uma diagonal inteira de trilho s\'o compensa se o caminho m\'edio
+    cair mais que 2\% da diagonal; entre redes com o mesmo servi\c{c}o, vence a mais curta, o que
+    elimina trechos redundantes.
+  \item \textbf{Sem caminho} ($\mu\,u$): a fra\c{c}\~ao da demanda que n\~ao chega a nenhuma esta\c{c}\~ao
+    da forma desejada. Com $\mu=5$, deixar 1\% da demanda sem caminho custa $0{,}05$, o mesmo que
+    alongar o caminho m\'edio em 5\% da diagonal; assim, atender todos os pares compensa quase
+    sempre. Uma rede vazia vale $F=5$ ($\bar c$ e $\ell$ nulos, $u=1$), muito acima de uma rede
+    razo\'avel, cujo $F$ fica perto de $0{,}4$.
+\end{itemize}
+Dividir tudo por $D$ torna o fitness independente do tamanho e do zoom do mapa: os mesmos
+$\tau$, $\lambda$ e $\mu$ servem para as tr\^es semanas e para outras cidades. Os valores foram
+escolhidos por esse racioc\'inio de equival\^encia, e n\~ao por ajuste num cen\'ario; a an\'alise de
+sensibilidade dos pesos fica como trabalho futuro.
+
+\textbf{Problema.} Juntando tudo, o problema resolvido pelo AG \'e
+\begin{align}
+  \min_{R}\quad & F(R) \nonumber\\
+  \text{s.a.}\quad & |\{j : r_j \neq \emptyset\}| \le M=\min(L,T,L_{\max}), \label{eq:lines}\\
+  & \textstyle\sum_{j} \chi(r_j) \le C, \label{eq:cross}\\
+  & r_j=(s_1,\dots,s_q),\ q\ge 2,\ s_a\neq s_b\ (a\neq b),\ \text{ou } r_j=\emptyset. \label{eq:seq}
+\end{align}
+A restri\c{c}\~ao \eqref{eq:lines} vale por constru\c{c}\~ao (o cromossomo tem $M$ posi\c{c}\~oes) e
+\eqref{eq:seq} \'e garantida pela normaliza\c{c}\~ao ap\'os cada operador. A \eqref{eq:cross} \'e a \'unica
+que os operadores podem violar; ela \'e tratada por penalidade ou reparo
+(Se\c{c}\~ao~\ref{sec:restricao}). Na penalidade, uma rede invi\'avel recebe $F=1000+$excesso de
+travessias, pior que qualquer rede vi\'avel.
 
 \subsection{Algoritmo gen\'etico}
 
-O cromossomo \'e a pr\'opria rede: um vetor de $\min(L,K,L_{\max})$ posi\c{c}\~oes, cada uma vazia ou com
-uma linha. A popula\c{c}\~ao inicial tem redes aleat\'orias, constru\'idas por linhas que crescem
-para esta\c{c}\~oes pr\'oximas. A cada gera\c{c}\~ao, os dois melhores indiv\'iduos passam intactos
-(elitismo) e os demais nascem de pais escolhidos por torneio ($k=3$). O cruzamento (taxa 0,8) troca
-linhas inteiras posi\c{c}\~ao a posi\c{c}\~ao, de forma uniforme. A muta\c{c}\~ao (taxa 0,3) aplica um de seis
-operadores: inserir uma esta\c{c}\~ao na posi\c{c}\~ao mais barata, remover uma esta\c{c}\~ao, inverter um trecho
-(2-opt), estender ou encurtar uma ponta, e reconstruir uma linha. Depois de cada operador, a rede
-\'e normalizada (sem esta\c{c}\~ao repetida na linha, sem linha com menos de duas esta\c{c}\~oes). O AG para
-num n\'umero fixo de gera\c{c}\~oes, sem limite de tempo. O gerador pseudoaleat\'orio \'e pr\'oprio
-(SplitMix64), para que a mesma semente produza a mesma rede no jogo e fora dele.
+O cromossomo \'e a pr\'opria rede: um vetor de $M$ posi\c{c}\~oes, cada uma vazia ou com uma linha.
+A popula\c{c}\~ao inicial tem $P$ redes aleat\'orias, constru\'idas por linhas que crescem para
+esta\c{c}\~oes pr\'oximas e come\c{c}am, de prefer\^encia, numa esta\c{c}\~ao j\'a servida (o que cria
+baldea\c{c}\~oes). A cada gera\c{c}\~ao, os $E$ melhores indiv\'iduos passam intactos (elitismo) e os
+demais nascem de pais escolhidos por torneio entre $k$ sorteados. O cruzamento (taxa $p_c$) troca
+linhas inteiras posi\c{c}\~ao a posi\c{c}\~ao, de forma uniforme. A muta\c{c}\~ao (taxa $p_m$) aplica um de
+seis operadores: inserir uma esta\c{c}\~ao na posi\c{c}\~ao mais barata, remover uma esta\c{c}\~ao, inverter
+um trecho (2-opt), estender ou encurtar uma ponta, e reconstruir uma linha. Depois de cada
+operador, a rede \'e normalizada para satisfazer \eqref{eq:seq}. O AG para num n\'umero fixo $G$
+de gera\c{c}\~oes, sem limite de tempo. Todos os par\^ametros ($P$, $G$, $E$, $k$, $p_c$, $p_m$ e a
+semente) s\~ao ajust\'aveis no painel do mod e na linha de comando do programa de experimentos; a
+Se\c{c}\~ao~\ref{sec:exp} estuda o efeito de cada um.
 
+O gerador pseudoaleat\'orio \'e pr\'oprio (SplitMix64), para que a mesma semente produza a mesma
+rede no jogo e fora dele. A avalia\c{c}\~ao do fitness, que domina o tempo (um Dijkstra por origem),
+\'e feita em paralelo: os filhos de uma gera\c{c}\~ao s\~ao gerados em sequ\^encia, na ordem fixada pela
+semente, e depois avaliados juntos por um conjunto de threads, cada uma com o seu avaliador. Como
+a avalia\c{c}\~ao n\~ao altera a rede nem o gerador, o resultado \'e id\^entico ao da execu\c{c}\~ao serial.
+No processador usado (12 n\'ucleos, 24 threads), uma execu\c{c}\~ao com $P=1000$ e $G=200$ na semana 8
+caiu de 19~s para 2,1~s.
+
+\subsection{Tratamento da restri\c{c}\~ao de travessias}
+\label{sec:restricao}
 Para a restri\c{c}\~ao \eqref{eq:cross}, dois tratamentos s\~ao comparados~\cite{coello2002}:
 \begin{itemize}
   \item \textbf{Penalidade:} a rede invi\'avel permanece na popula\c{c}\~ao com fitness $1000+$excesso.
@@ -176,23 +355,35 @@ fitness; empates ficam com a linha de base.
 
 % ------------------------------------------------------------------
 \section{Estudo experimental}
+\label{sec:exp}
 
 \subsection{Configura\c{c}\~ao}
 
 Os snapshots foram capturados automaticamente em Londres, com a mesma semente de mapa, nas semanas
-3, 5 e 8 (Tabela~\ref{tab:cenarios}). O AG usou popula\c{c}\~ao 80, 300 gera\c{c}\~oes, muta\c{c}\~ao 0,3,
-cruzamento 0,8, elitismo 2 e torneio 3, com as sementes 1 a 10. Todos os m\'etodos usam o mesmo
-snapshot, as mesmas restri\c{c}\~oes e o mesmo fitness. As execu\c{c}\~oes foram feitas fora do jogo, pelo
-programa de experimentos que compila as mesmas fontes do mod (.NET~8, Windows~11). Snapshots,
-resultados por semente e scripts est\~ao no reposit\'orio (pasta \texttt{entrega/experimentos}).
-
+3, 5 e 8 (Tabela~\ref{tab:cenarios}). Todos os m\'etodos usam o mesmo snapshot, as mesmas
+restri\c{c}\~oes e o mesmo fitness. As execu\c{c}\~oes foram feitas fora do jogo, pelo programa de
+experimentos que compila as mesmas fontes do mod (.NET~8, Windows~11, AMD Ryzen~9 9900X com 12
+n\'ucleos e 24 threads). O estudo tem duas partes:
+\begin{itemize}
+  \item \textbf{Configura\c{c}\~ao base} ($P=80$, $G=300$, $p_m=0{,}3$, $p_c=0{,}8$, $E=2$, $k=3$,
+    sementes 1 a 10), usada na compara\c{c}\~ao com o guloso, entre penalidade e reparo e no estudo
+    de upgrade.
+  \item \textbf{Estudo de par\^ametros} (sementes 1 a 20, reparo): popula\c{c}\~ao e gera\c{c}\~oes,
+    depois elitismo, torneio, cruzamento e muta\c{c}\~ao, um fator por vez, e por fim uma
+    configura\c{c}\~ao ajustada. Cada combina\c{c}\~ao de
+    par\^ametros e semente \'e uma tarefa independente, e 24 tarefas rodam ao mesmo tempo, uma por
+    thread; como a execu\c{c}\~ao \'e determin\'istica, a ordem n\~ao altera os resultados. Foram 2\,400
+    execu\c{c}\~oes, somando cerca de 1 bilh\~ao de avalia\c{c}\~oes de fitness.
+\end{itemize}
+Snapshots, resultados por semente e scripts est\~ao no reposit\'orio (pasta
+\texttt{entrega/experimentos}).
 \begin{table}[t]
 \centering
 \caption{Snapshots de Londres usados nos experimentos}
 \label{tab:cenarios}
 \begin{tabular}{lrrrrrr}
 \toprule
-Semana & Esta\c{c}\~oes & Formas & Pares & $L$ & $K$ & $C$ \\
+Semana & Esta\c{c}\~oes & Formas & Pares & $L$ & $T$ & $C$ \\
 \midrule
 3 & 18 & 4 & 42  & 5 & 6  & 4 \\
 5 & 25 & 6 & 87  & 5 & 8  & 5 \\
@@ -280,6 +471,136 @@ penalidade alta, as redes invi\'aveis perdem todos os torneios e saem da popula\
 \label{fig:conv}
 \end{figure}
 
+\subsection{Popula\c{c}\~ao e n\'umero de gera\c{c}\~oes}
+
+Para medir quanto o AG ganha com mais busca, ele foi executado com $P\in\{50,100,200,500,1000,2000\}$
+e $G=3000$, com elitismo de 2,5\% da popula\c{c}\~ao e os demais par\^ametros da base. O melhor
+fitness foi registrado nas gera\c{c}\~oes 50, 100, 300, 1000, 2000 e 3000. Como a parada \'e s\'o o
+n\'umero de gera\c{c}\~oes, a execu\c{c}\~ao com $G=300$ \'e exatamente o in\'icio da execu\c{c}\~ao com
+$G=3000$ de mesma semente, e uma \'unica rodada cobre os dois fatores.
+
+\begin{table}[t]
+\centering
+\caption{Melhor fitness m\'edio (20 sementes) por popula\c{c}\~ao e gera\c{c}\~ao}
+\label{tab:pop}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{clcccc}
+\toprule
+Sem. & $P$ & $G=300$ & $G=1000$ & $G=3000$ & m\'in. \\
+\midrule
+\tabinput{figs/v2_pop_tab.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{semilogxaxis}[width=\linewidth, height=5.2cm, xlabel={Gera\c{c}\~ao}, ylabel={Melhor fitness (m\'edia)},
+  xmin=50, xmax=3000, grid=major, grid style={gray!20}, legend pos=north east, legend columns=2,
+  legend style={font=\scriptsize}, cycle list name=color list,
+  y tick label style={/pgf/number format/.cd, use comma, fixed, precision=3}]
+\addplot+[thick, mark=*, mark size=1.2pt] table[x=gen, y=p50] {figs/v2_pop_w8.dat};
+\addplot+[thick, mark=*, mark size=1.2pt] table[x=gen, y=p100] {figs/v2_pop_w8.dat};
+\addplot+[thick, mark=*, mark size=1.2pt] table[x=gen, y=p200] {figs/v2_pop_w8.dat};
+\addplot+[thick, mark=*, mark size=1.2pt] table[x=gen, y=p500] {figs/v2_pop_w8.dat};
+\addplot+[thick, mark=*, mark size=1.2pt] table[x=gen, y=p1000] {figs/v2_pop_w8.dat};
+\addplot+[thick, mark=*, mark size=1.2pt] table[x=gen, y=p2000] {figs/v2_pop_w8.dat};
+\legend{$P=50$, $P=100$, $P=200$, $P=500$, $P=1000$, $P=2000$}
+\end{semilogxaxis}
+\end{tikzpicture}
+\caption{Semana 8: melhor fitness m\'edio (20 sementes) por gera\c{c}\~ao, para cada popula\c{c}\~ao.}
+\label{fig:pop}
+\end{figure}
+
+A Tabela~\ref{tab:pop} e a Figura~\ref{fig:pop} mostram o comportamento esperado: popula\c{c}\~oes
+maiores e mais gera\c{c}\~oes levam a redes melhores, com retorno decrescente. Na semana 8, a mais
+dif\'icil, o fitness m\'edio cai de 0,3944 ($P=50$, $G=300$) para 0,3716 ($P=2000$, $G=3000$), e a
+melhor rede encontrada passa de 0,3759 (configura\c{c}\~ao base) para 0,3634. Multiplicar a popula\c{c}\~ao por 40 e as gera\c{c}\~oes por 10 rende cerca de 6\%, e quase dois ter\c{c}os
+desse ganho j\'a aparecem com $P=200$ e $G=1000$. A
+popula\c{c}\~ao maior tamb\'em reduz a varia\c{c}\~ao entre sementes: o desvio-padr\~ao cai de 0,0083 para
+0,0043 na semana 8. Na semana 3, com 18 esta\c{c}\~oes, todas as configura\c{c}\~oes ficam a menos de
+2\% umas das outras, e $P=2000$ fica um pouco atr\'as de $P=1000$; uma explica\c{c}\~ao prov\'avel \'e que, com o mesmo n\'umero de gera\c{c}\~oes
+e torneio de tamanho fixo, a press\~ao seletiva relativa diminui e a converg\^encia fica mais lenta.
+O custo cresce com $P\cdot G$: a configura\c{c}\~ao maior faz cerca de 5 milh\~oes de avalia\c{c}\~oes por
+execu\c{c}\~ao, contra 20 mil da base.
+
+\subsection{Elitismo e operadores}
+
+Com $P=200$ e $G=1000$, cada par\^ametro foi variado separadamente a partir de $E=5$ (2,5\%),
+$k=3$, $p_c=0{,}8$ e $p_m=0{,}3$ (Tabela~\ref{tab:ofat}).
+
+\begin{table}[t]
+\centering
+\caption{Um fator por vez ($P=200$, $G=1000$): fitness final, m\'edia e desvio em 20 sementes}
+\label{tab:ofat}
+\setlength{\tabcolsep}{2.5pt}
+\footnotesize
+\begin{tabular}{llccc}
+\toprule
+Fator & Valor & Semana 3 & Semana 5 & Semana 8 \\
+\midrule
+\tabinput{figs/v2_ofat_tab.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Elitismo.} Os melhores resultados ficam com poucos elites, de 2 a 5 indiv\'iduos (1\% a
+2,5\% da popula\c{c}\~ao). Sem elitismo o AG piora pouco, porque a melhor rede j\'a encontrada \'e
+guardada \`a parte e nunca se perde; com 10\% a 25\% de elites, a popula\c{c}\~ao perde diversidade
+(uma parte fixa dela s\'o copia os melhores) e o resultado piora at\'e 1,3\%. As diferen\c{c}as, por\'em,
+s\~ao menores que um desvio-padr\~ao: aumentar o elitismo n\~ao \'e o caminho para redes melhores.
+O mesmo vale para o elitismo proporcional: com $P=100$ e $P=500$ e $E$ de 0\% a 20\% da
+popula\c{c}\~ao, as m\'edias de cada semana variam menos de 1,5\% e sem tend\^encia, abaixo do desvio
+entre sementes.
+
+\textbf{Torneio e cruzamento.} Torneio com $k=2$, a menor press\~ao seletiva, foi o melhor nas tr\^es
+semanas; $k=5$ e $k=8$ concentram a reprodu\c{c}\~ao nos melhores, o que tende a reduzir a diversidade. A taxa de
+cruzamento entre 0,5 e 0,95 praticamente n\~ao altera o resultado: trocar linhas inteiras entre
+pais combina redes, mas raramente cria um trajeto novo.
+
+\textbf{Muta\c{c}\~ao.} \'E o par\^ametro de maior efeito. Subir $p_m$ de 0,3 para 0,8 reduz o fitness
+m\'edio em 1,5\% a 2,3\% e o desvio-padr\~ao em um quinto a um ter\c{c}o; com $p_m=0{,}8$, $P=200$ e
+$G=1000$, a semana 8 chega a 0,3708, o mesmo n\'ivel de $P=2000$ e $G=3000$ com taxa 0,3
+(Tabela~\ref{tab:pop}), com menos de 4\% das avalia\c{c}\~oes (185 mil contra 5 milh\~oes). Isso indica que, neste problema, a
+busca \'e feita sobretudo pelos operadores de muta\c{c}\~ao sobre rotas (inser\c{c}\~ao, 2-opt, pontas),
+que funcionam como uma busca local dentro do AG.
+
+\subsection{Configura\c{c}\~ao ajustada}
+
+Juntando os resultados, a configura\c{c}\~ao ajustada usa $P=500$, $G=2000$, $E=5$ (1\%), $k=2$,
+$p_c=0{,}8$ e $p_m=0{,}8$. Ela foi comparada, com 20 sementes, \`a configura\c{c}\~ao base, ao guloso e a
+uma busca aleat\'oria com o mesmo n\'umero de avalia\c{c}\~oes da base: redes geradas pelo mesmo
+construtor aleat\'orio da popula\c{c}\~ao inicial, reparadas, guardando a melhor
+(Tabela~\ref{tab:final}). A signific\^ancia foi medida pelo teste de Mann--Whitney bilateral entre
+as 20 execu\c{c}\~oes da ajustada e as 20 da base.
+
+\begin{table}[t]
+\centering
+\caption{Configura\c{c}\~ao ajustada contra a base, a busca aleat\'oria (mesmo or\c{c}amento da base) e o
+guloso; 20 sementes; $p$: Mann--Whitney, ajustada $\times$ base}
+\label{tab:final}
+\setlength{\tabcolsep}{2pt}
+\footnotesize
+\begin{tabular}{lcccccc}
+\toprule
+Sem. & Guloso & Aleat. & Base & Ajustada & m\'in. & $p$ \\
+\midrule
+\tabinput{figs/v2_final_tab.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+A configura\c{c}\~ao ajustada reduziu o fitness m\'edio em 2,6\%, 3,8\% e 4,5\% em rela\c{c}\~ao \`a base
+nas semanas 3, 5 e 8 ($p<0{,}001$ nas tr\^es) e reduziu o desvio entre sementes em 40\% a 53\%.
+Com cerca de 940 mil avalia\c{c}\~oes por execu\c{c}\~ao, ela empata ou supera a configura\c{c}\~ao de for\c{c}a
+bruta ($P=2000$, $G=3000$, cerca de 5 milh\~oes), o que confirma que ajustar a muta\c{c}\~ao e o
+torneio rende mais que apenas aumentar a popula\c{c}\~ao. A busca aleat\'oria fica em torno de 0,48
+nas tr\^es semanas, 15\% a 25\% pior que o AG base: o ganho vem da sele\c{c}\~ao e dos operadores, e
+n\~ao s\'o do construtor aleat\'orio. Com a avalia\c{c}\~ao paralela, uma execu\c{c}\~ao ajustada leva cerca de
+7~s na semana 8 (24 threads), o que a torna utiliz\'avel dentro do jogo.
+
+
 \subsection{Escolha do upgrade}
 
 A Tabela~\ref{tab:upgrade} mostra o melhor fitness de 5 sementes para cada op\c{c}\~ao de upgrade. Nas
@@ -318,20 +639,26 @@ reiniciada.
 % ------------------------------------------------------------------
 \section{Conclus\~ao}
 
-O trabalho mostrou que um AG simples, com operadores sobre rotas e restri\c{c}\~oes tratadas por reparo
-ou penalidade, encontra em menos de um segundo redes substancialmente melhores que uma heur\'istica
-gulosa nos snapshots de Londres testados, com pouca varia\c{c}\~ao entre sementes. O reparo acelera o
-in\'icio da busca, mas os dois tratamentos chegam a resultados equivalentes. Rodar o AG para cada
-op\c{c}\~ao de upgrade d\'a uma recomenda\c{c}\~ao \'util quando a diferen\c{c}a entre as op\c{c}\~oes supera o ru\'ido do
+O trabalho mostrou que um AG com operadores sobre rotas e a restri\c{c}\~ao de travessias tratada por
+reparo ou penalidade encontra, em segundos, redes substancialmente melhores que uma heur\'istica
+gulosa e que uma busca aleat\'oria de mesmo or\c{c}amento nos snapshots de Londres testados. O
+estudo de par\^ametros, feito em paralelo nas 24 threads da m\'aquina, trouxe tr\^es conclus\~oes:
+popula\c{c}\~ao e gera\c{c}\~oes maiores ajudam com retorno decrescente; o elitismo tem efeito pequeno, e
+os melhores valores s\~ao baixos (1\% a 2,5\% da popula\c{c}\~ao), j\'a que a melhor rede \'e guardada \`a
+parte; e a muta\c{c}\~ao alta com torneio pequeno rende mais que aumentar a popula\c{c}\~ao, indicando que
+os operadores de muta\c{c}\~ao funcionam como a busca local do m\'etodo. O reparo acelera o in\'icio da
+busca, mas os dois tratamentos chegam a resultados equivalentes. Rodar o AG para cada op\c{c}\~ao de
+upgrade d\'a uma recomenda\c{c}\~ao \'util quando a diferen\c{c}a entre as op\c{c}\~oes supera o ru\'ido do
 pr\'oprio AG.
 
 As limita\c{c}\~oes v\^em do modelo est\'atico: ele ignora capacidade dos trens, filas, linhas
 circulares, vag\~oes e o surgimento de novas esta\c{c}\~oes, e o custo de caminho \'e uma aproxima\c{c}\~ao de
-conectividade, n\~ao uma previs\~ao de tempo de viagem ou de risco de superlota\c{c}\~ao. Os experimentos
-cobrem uma cidade e um mapa. Como trabalhos futuros, ficam a inclus\~ao de capacidade e frequ\^encia
-no fitness, a avalia\c{c}\~ao em outras cidades e uma busca local ap\'os o AG, al\'em de mais sementes no
-estudo de upgrade para separar as op\c{c}\~oes com signific\^ancia estat\'istica.
-
+conectividade, n\~ao uma previs\~ao de tempo de viagem ou de risco de superlota\c{c}\~ao. Os pesos do
+fitness foram fixados por racioc\'inio de equival\^encia, sem an\'alise de sensibilidade, e os
+experimentos cobrem uma cidade e um mapa. Como trabalhos futuros, ficam um modelo com frota
+(frequ\^encia, capacidade e aloca\c{c}\~ao de vag\~oes), a sensibilidade aos pesos, a avalia\c{c}\~ao em
+outras cidades e mais sementes no estudo de upgrade para separar as op\c{c}\~oes com signific\^ancia
+estat\'istica.
 O c\'odigo-fonte, os snapshots e os resultados est\~ao em
 \url{https://github.com/Gaok1/minimetro-mod}.
 
