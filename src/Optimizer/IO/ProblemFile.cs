@@ -14,6 +14,7 @@ namespace MiniMetroGA.Optimizer.IO
     ///   name london
     ///   lines 4 locomotives 4 limit 7
     ///   crossings 3
+    ///   fleet carriages 2 speed 130.000 seats 6      (opcional; padrao 0 / 130 / 6)
     ///   shapes 3 CIRCLE TRIANGLE SQUARE
     ///   stations N        seguido de N linhas: x y forma
     ///   demands M         seguido de M linhas: origem forma passageiros_por_dia
@@ -31,6 +32,12 @@ namespace MiniMetroGA.Optimizer.IO
             sb.Append("lines ").Append(p.Lines).Append(" locomotives ").Append(p.Locomotives)
               .Append(" limit ").Append(p.LineLimit == int.MaxValue ? 99 : p.LineLimit).Append('\n');
             sb.Append("crossings ").Append(p.CrossingBudget).Append('\n');
+            // linha opcional (so com valores fora do padrao, para os snapshots antigos
+            // continuarem iguais byte a byte ao serem regravados)
+            if (p.Carriages != 0 || p.TrainSpeed != 130.0 || p.RailcarSeats != 6)
+                sb.Append("fleet carriages ").Append(p.Carriages)
+                  .Append(" speed ").Append(Num(p.TrainSpeed, 3))
+                  .Append(" seats ").Append(p.RailcarSeats).Append('\n');
             sb.Append("shapes ").Append(p.ShapeNames.Length);
             for (int s = 0; s < p.ShapeNames.Length; s++) sb.Append(' ').Append(Clean(p.ShapeNames[s]));
             sb.Append('\n');
@@ -77,6 +84,14 @@ namespace MiniMetroGA.Optimizer.IO
             expect("locomotives"); p.Locomotives = (int)ParseNum(next());
             expect("limit"); p.LineLimit = (int)ParseNum(next());
             expect("crossings"); p.CrossingBudget = (int)ParseNum(next());
+
+            if (at < tok.Count && tok[at] == "fleet")
+            {
+                at++;
+                expect("carriages"); p.Carriages = (int)ParseNum(next());
+                expect("speed"); p.TrainSpeed = ParseNum(next());
+                expect("seats"); p.RailcarSeats = (int)ParseNum(next());
+            }
 
             expect("shapes");
             p.ShapeNames = new string[(int)ParseNum(next())];

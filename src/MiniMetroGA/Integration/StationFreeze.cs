@@ -107,11 +107,27 @@ namespace MiniMetroGA.Integration
         /// </summary>
         public static int ForceNext(Game game, int count)
         {
+            int weeks, first;
+            return ForceNext(game, count, out weeks, out first);
+        }
+
+        /// <summary>
+        /// Igual a <see cref="ForceNext(Game,int)"/>, e ainda poe o jogo no ponto da
+        /// agenda que foi antecipado: o zoom abre ate onde estaria na hora original
+        /// da ultima estacao, e as segundas-feiras puladas saem em
+        /// <paramref name="weeksAwarded"/> (a partir da semana <paramref name="firstWeek"/>)
+        /// para o chamador decidir os upgrades. Essas semanas ficam marcadas como
+        /// premiadas no jogo, que nao as premia de novo quando o relogio chegar la.
+        /// </summary>
+        public static int ForceNext(Game game, int count, out int weeksAwarded, out int firstWeek)
+        {
+            weeksAwarded = 0; firstWeek = 0;
             if (game == null || game.City == null) return 0;
             LoadFields();
             var city = game.City;
             float now = city.Clock.Time;
             bool frozen = IsFrozen(city);
+            float reached = now; // hora original mais tardia entre as antecipadas
             int done = 0;
             for (; done < count; done++)
             {
@@ -138,13 +154,68 @@ namespace MiniMetroGA.Integration
 
                 // a hora acompanha o tempo (5/6 s por hora): recua o mesmo tanto
                 float advance = Math.Max(0f, time - now);
+                if (time > reached && time < float.MaxValue * 0.5f) reached = time;
                 _time.SetValue(st, now);
                 _hour.SetValue(st, hour - (int)Math.Floor(advance * 6f / 5f));
                 if (mutation >= 0f) _mutationTime.SetValue(st, Math.Max(now, mutation - advance));
             }
             if (done > 0)
+            {
                 Log.Info("Estacoes antecipadas: " + done + (frozen ? " (bloqueio continua ligado)" : "") + ", dia " + city.Clock.Day + ".");
+                AdvanceZoom(city, reached);
+                weeksAwarded = ClaimWeeks(game, reached, out firstWeek);
+            }
             return done;
+        }
+
+        // ------------------------------------------------------------------
+        // Zoom: o jogo limita o zoom-out por Game.GetZoomAtTime(Clock.ZoomTime),
+        // com ZoomTime = time - timeSkipped. Antecipar estacoes sem mexer nisso
+        // deixa as novas fora da tela. Baixar timeSkipped so afeta o zoom.
+        // ------------------------------------------------------------------
+        private static FieldInfo _timeSkipped;
+
+        private static void AdvanceZoom(City city, float target)
+        {
+            try
+            {
+                if (_timeSkipped == null) _timeSkipped = typeof(Clock).GetField("timeSkipped", Private);
+                if (_timeSkipped == null) { Log.Warn("Clock.timeSkipped indisponivel: o zoom nao acompanha as estacoes antecipadas."); return; }
+                var clock = city.Clock;
+                float gap = target - clock.ZoomTime;
+                if (gap <= 0f) return;
+                _timeSkipped.SetValue(clock, (float)_timeSkipped.GetValue(clock) - gap);
+                Log.Info(string.Format("Zoom adiantado {0:N1} h para mostrar as estacoes antecipadas.", gap * 6f / 5f));
+            }
+            catch (Exception e) { Log.Warn("Zoom: " + e.Message); }
+        }
+
+        // ------------------------------------------------------------------
+        // Upgrades: o jogo premia a semana w (locomotiva + escolha) a meia-noite
+        // de segunda quando Game.lastWeekAwardsProcessed < w. Se a agenda
+        // antecipada passa de uma segunda, a semana e reivindicada aqui.
+        // ------------------------------------------------------------------
+        private static FieldInfo _lastWeekAwards;
+
+        private static int ClaimWeeks(Game game, float reached, out int firstWeek)
+        {
+            firstWeek = 0;
+            try
+            {
+                if (_lastWeekAwards == null)
+                    _lastWeekAwards = typeof(Game).GetField("lastWeekAwardsProcessed", Private);
+                if (_lastWeekAwards == null) { Log.Warn("Game.lastWeekAwardsProcessed indisponivel: upgrades antecipados desligados."); return 0; }
+                var clock = game.City.Clock;
+                int week = clock.GetDayFromTime(reached) / 7;
+                int last = (int)_lastWeekAwards.GetValue(game);
+                if (week <= last) return 0;
+                _lastWeekAwards.SetValue(game, week);
+                firstWeek = last + 1;
+                Log.Info(string.Format("Agenda antecipada passou de {0} segunda(s)-feira(s): semanas {1}..{2} serao premiadas pelo mod.",
+                    week - last, firstWeek, week));
+                return week - last;
+            }
+            catch (Exception e) { Log.Warn("Semanas: " + e.Message); return 0; }
         }
     }
 }

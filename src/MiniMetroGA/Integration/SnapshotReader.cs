@@ -63,6 +63,7 @@ namespace MiniMetroGA.Integration
             p.LineLimit = city.MaxLineCount;
             p.CrossingBudget = db.GetTotalAssets(AssetType.Crossing) + db.GetTotalAssets(AssetType.Bridge);
             p.Water = ReadWater(city);
+            ReadFleet(game, p);
 
             return new GameScenario
             {
@@ -111,6 +112,22 @@ namespace MiniMetroGA.Integration
                 }
             }
             return demands.ToArray();
+        }
+
+        /// <summary>Vagoes do estoque e velocidade/lugares do trem (so o modelo com frota usa).</summary>
+        private static void ReadFleet(Game game, Problem p)
+        {
+            try { p.Carriages = game.AssetDatabase.GetTotalAssets(AssetType.Carriage); }
+            catch (Exception e) { Log.Warn("Vagoes: " + e.Message); }
+            try
+            {
+                var td = game.City.Definition.TrainDefinition;
+                var loco = td != null ? td.GetLocomotiveDefinition(NetworkApplier.PreferredLocomotive(game), false) : null;
+                if (loco != null && loco.Speed > 1f) p.TrainSpeed = loco.Speed;
+                if (loco != null && loco.Capacity > 0) p.RailcarSeats = loco.Capacity;
+                else if (td != null && td.Capacity > 0) p.RailcarSeats = td.Capacity;
+            }
+            catch (Exception e) { Log.Warn("Trem: " + e.Message); }
         }
 
         /// <summary>A costa que o jogo usa para decidir tunel/ponte (CityDefinition.ObstacleHull).</summary>

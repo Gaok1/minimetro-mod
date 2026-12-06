@@ -11,12 +11,11 @@ namespace MiniMetroGA.Optimizer.Algorithms
     }
 
     /// <summary>
-    /// Parametros do AG. Os quatro primeiros sao expostos na UI e no Bench; os
-    /// demais ficam fixos em todos os experimentos.
+    /// Parametros do AG. Todos sao ajustaveis no painel do mod e no Bench
+    /// (--pop --gens --mut --cx --elite --tour --seeds --constraint).
     /// </summary>
     public sealed class GaParameters
     {
-        // ---- expostos ----
         public int PopulationSize = 80;
         public int Generations = 300;
         public double MutationRate = 0.30;
@@ -25,10 +24,17 @@ namespace MiniMetroGA.Optimizer.Algorithms
         /// <summary>Tratamento da restricao de travessias (fator de comparacao dos experimentos).</summary>
         public ConstraintHandling Constraint = ConstraintHandling.Repair;
 
-        // ---- fixos ----
+        /// <summary>Quantos melhores passam intactos para a geracao seguinte.</summary>
         public int Elitism = 2;
+        /// <summary>Individuos sorteados por torneio (pressao seletiva).</summary>
         public int TournamentSize = 3;
         public double CrossoverRate = 0.80;
+
+        /// <summary>
+        /// Threads da avaliacao do fitness (0 = todas as da maquina, 1 = serial).
+        /// Nao muda o resultado: a mesma semente da a mesma rede com qualquer valor.
+        /// </summary>
+        public int Threads = 0;
 
         /// <summary>Teto de estacoes por linha (0 = numero de estacoes do mapa).</summary>
         public int MaxStationsPerLine = 0;

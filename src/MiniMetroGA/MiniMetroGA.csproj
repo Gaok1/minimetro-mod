@@ -113,7 +113,8 @@
     <Compile Include="..\Optimizer\**\*.cs" Link="Optimizer\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <Target Name="DeployToGame" AfterTargets="Build">
+  <!-- -p:Deploy=false compila sem copiar para o jogo (com o jogo aberto a DLL esta em uso) -->
+  <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(Deploy)' != 'false'">
     <MakeDir Directories="$(ModBin)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModBin)" />
     <Message Importance="high" Text="==&gt; MiniMetroGA.dll instalado em $(ModBin)" />

@@ -32,12 +32,21 @@ No painel:
   estações a qualquer momento (F10 pausa sozinho). Ao deixar surgir, cada
   estação abre com o tempo que faltava para ela. **Forçar próxima (F7) / +5**
   antecipa as próximas estações da agenda do jogo, mesmo com o surgimento
-  pausado, para não esperar dias de jogo.
+  pausado, para não esperar dias de jogo. O zoom abre até onde estaria na hora
+  original da última estação antecipada, e cada segunda-feira que a agenda
+  antecipada atravessa vira um upgrade dado na hora: locomotiva + a escolha que
+  o estudo de upgrade (AG curto) recomendar no mapa com as estações novas. O
+  jogo não premia essas semanas de novo quando o relógio chegar nelas.
 - **Upgrade da semana** roda o AG para cada escolha (vagão/baldeação, linha,
   túnel/ponte, todas com a locomotiva da semana) e recomenda a de melhor fitness.
-- **Parâmetros** expõe população, gerações, taxa de mutação, semente e o
-  tratamento da restrição de túneis (reparo ou penalidade); o resto fica fixo.
-- **Resultado** compara AG e guloso termo a termo e desenha as duas redes.
+- **Parâmetros** expõe população, gerações, mutação, crossover, elitismo,
+  torneio, semente e o tratamento da restrição de túneis (reparo ou penalidade).
+- **Resultado** compara AG e guloso termo a termo e desenha as duas redes, com
+  as cores de linha da cidade (as que o jogo usa ao aplicar).
+
+O fitness de cada geração é avaliado em paralelo em todas as threads da
+máquina (um avaliador por thread); a mesma semente dá a mesma rede com
+qualquer número de threads.
 
 ## Estrutura
 
@@ -90,6 +99,16 @@ $env:DOTNET_ROOT = "D:\tools\dotnet"   # só se o dotnet não estiver no PATH
 src\Bench\bin\Release\net8.0\mmga-bench.exe <snapshot.txt> --seeds 1-10 --pop 80 --gens 300 --mut 0.3 --csv resultados.csv
 src\Bench\bin\Release\net8.0\mmga-bench.exe <snapshot.txt> --seeds 1-10 --constraint penalty   # penalidade x reparo (padrão)
 src\Bench\bin\Release\net8.0\mmga-bench.exe <snapshot.txt> --seeds 1 --upgrades 5              # upgrade da semana, 5 sementes por opção
+src\Bench\bin\Release\net8.0\mmga-bench.exe <snapshot.txt> --pop 500 --gens 2000 --elite 5 --tour 2 --mut 0.8 --threads 0   # configuracao ajustada do artigo
+```
+
+Varredura de parâmetros em paralelo (uma tarefa por combinação × semente, em
+todas as threads):
+
+```powershell
+mmga-bench.exe --grid --problem a.txt,b.txt --pop 50,200,1000 --gens 3000 --elite 0,2.5%,10% --tour 3 --cx 0.8 --mut 0.3 --seeds 1-20 --csv grade.csv --checkpoints 100,300,1000
+.\tools\experiments-v2.ps1     # bateria do artigo (E1 população, E2 operadores, E2b elitismo x população)
+.\tools\analyze-v2.ps1         # tabelas, Mann-Whitney e dados das figuras
 ```
 
 O jogo otimiza a cópia arredondada que vai para o arquivo e o gerador aleatório

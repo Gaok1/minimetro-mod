@@ -31,6 +31,7 @@ configurável, pausa do jogo e aplicação da solução encontrada.
 - [[Dossiê - o problema de otimização]] ← **tudo que o jogo faz e que entra no problema**
 - [[Núcleo nativo (Rust)]] — o AG e o avaliador em Rust, carregados por P/Invoke
 - [[Validação do modelo]] — o fitness confere com o jogo? previsto × medido na partida
+- [[Estudo - modelo com frota]] — tempo, frequência e capacidade no fitness (experimental, desligado)
 - [[Engenharia reversa - API do Mini Metro]] — classes e campos que o mod usa
 - [[Algoritmo Genético - design]] — encoding, operadores, parâmetros
 - [[Função de fitness]] — o simulador surrogate

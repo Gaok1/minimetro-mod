@@ -37,7 +37,13 @@ namespace MiniMetroGA
             {
                 GameHook.Refresh();
                 StationFreeze.Tick(GameHook.Current);
-                if (_capture != null) _capture.Tick();
+                if (_capture != null)
+                {
+                    // roteiro automatico: teclas e painel desligados (entrada humana estragaria a medida)
+                    _capture.Tick();
+                    _hud.Tick();
+                    return;
+                }
 
                 // o indice do chip acompanha a ordem dos atalhos no Hud
                 if (Input.GetKeyDown(ToggleKey)) { _window.Visible = !_window.Visible; _hud.FlashKey(0); }
@@ -58,6 +64,7 @@ namespace MiniMetroGA
         /// <summary>Clique nos botoes do canto: mesma acao da tecla de mesmo indice.</summary>
         private void OnChip(int index)
         {
+            if (_capture != null) return;
             switch (index)
             {
                 case 0: _window.Visible = !_window.Visible; break;
@@ -70,6 +77,7 @@ namespace MiniMetroGA
 
         private void OnGUI()
         {
+            if (_capture != null) { try { _hud.Draw(); } catch (Exception) { } return; }
             try { _window.Draw(); } catch (Exception e) { Log.Error("OnGUI/window: " + e); }
             try { _hud.Draw(); } catch (Exception e) { Log.Error("OnGUI/hud: " + e); }
         }

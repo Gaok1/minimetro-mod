@@ -16,7 +16,8 @@ namespace MiniMetroGA.UI
     public class GaWindow : IDisposable
     {
         private const int WindowId = 0x6A17;
-        private static readonly string[] TabNames = { "Controle", "Parametros", "Resultado", "Log" };
+        private static readonly string[] TabNames = { "Controle", "Parametros", "Busca", "Resultado", "Log" };
+        private const int SearchTab = 2;
 
         public bool Visible;
         public Hud Hud;
@@ -24,8 +25,9 @@ namespace MiniMetroGA.UI
 
         private Rect _rect = new Rect(24, 24, 580, 700);
         private int _tab;
-        private readonly float[] _scroll = new float[4];
-        private readonly float[] _contentH = new float[4];
+        private readonly float[] _scroll = new float[5];
+        private readonly float[] _contentH = new float[5];
+        private readonly SearchView _search = new SearchView();
         private Rect _viewport;
 
         private string _status = "Entre numa cidade e aperte F10.";
@@ -65,6 +67,7 @@ namespace MiniMetroGA.UI
         {
             var game = GameHook.Current;
             if (game == null) { Status("Nenhuma partida ativa.", Theme.Warn); return; }
+            if (Advisor.Busy) { Status("Espere a decisao do upgrade da semana antecipada (o estoque vai mudar).", Theme.Warn); return; }
             string msg = Session.Start(game);
             Status(msg, Session.IsRunning ? Theme.Accent : Theme.Danger);
         }
@@ -84,6 +87,14 @@ namespace MiniMetroGA.UI
             bool wasRunning = Session.IsRunning;
             Session.Tick();
             if (wasRunning && !Session.IsRunning) ReportFinished();
+            Advisor.Tick(game, Session.Parameters, Status);
+
+            // graficos da busca: desenhados na GPU aqui no Update, so com a aba aberta
+            if (Visible && _tab == SearchTab && Session.Ga != null && Session.Scenario != null)
+            {
+                try { _search.Render(Session.Ga, Session.Scenario.Problem, LinePalette(), Session.IsRunning); }
+                catch (Exception e) { Log.Error("SearchView.Render: " + e); }
+            }
 
             if (game != null && Time.unscaledTime - _invAt > 0.25f)
             {
@@ -192,7 +203,8 @@ namespace MiniMetroGA.UI
             {
                 case 0: DrawControl(game); break;
                 case 1: DrawParams(); break;
-                case 2: DrawResult(); break;
+                case SearchTab: _search.Draw(Session.Ga, Session.IsRunning); break;
+                case 3: DrawResult(); break;
                 default: DrawLog(); break;
             }
             _contentH[_tab] = Widgets.EndScroll(_contentH[_tab]);
@@ -340,16 +352,25 @@ namespace MiniMetroGA.UI
             var game = GameHook.Current;
             if (game == null) { Status("Abra uma partida primeiro.", Theme.Warn); return; }
             if (Session.IsRunning || Session.StudyRunning) { Status("Espere o AG terminar para mudar o mapa.", Theme.Warn); return; }
-            int n;
-            try { n = StationFreeze.ForceNext(game, count); }
+            if (Advisor.Busy) { Status("Espere a decisao do upgrade da semana antecipada.", Theme.Warn); return; }
+            int n, weeks, firstWeek;
+            try { n = StationFreeze.ForceNext(game, count, out weeks, out firstWeek); }
             catch (Exception e) { Log.Error("ForceNext: " + e); Status(e.Message, Theme.Danger); return; }
             if (n == 0) { Status("Nao ha mais estacoes agendadas nesta cidade.", Theme.Warn); return; }
             string msg = n + (n == 1 ? " estacao antecipada" : " estacoes antecipadas");
             if (Session.Scenario != null) msg += "; o snapshot ficou velho, rode F10 de novo";
-            if (SafeIsPaused(game)) msg +=" (abrem quando o jogo voltar)";
+            if (SafeIsPaused(game)) msg += " (abrem quando o jogo voltar)";
+            if (weeks > 0)
+            {
+                Advisor.Enqueue(game, weeks, firstWeek);
+                msg += weeks == 1 ? "; passou uma segunda-feira, o AG vai escolher o upgrade"
+                                  : "; passaram " + weeks + " segundas-feiras, o AG vai escolher os upgrades";
+            }
             Status(msg + ".", Theme.Accent2);
-            if (Hud != null) Hud.Say(msg, Theme.Accent2);
         }
+
+        /// <summary>Upgrades das semanas puladas ao antecipar estacoes.</summary>
+        public readonly UpgradeAdvisor Advisor = new UpgradeAdvisor();
 
         private void DrawSnapshotCard()
         {
@@ -382,7 +403,7 @@ namespace MiniMetroGA.UI
             Widgets.Field("Melhor fitness", ga.Best != null ? ga.Best.Fitness.ToString("N4") : "-", Theme.Accent);
             Widgets.Field("Fitness inicial", ga.BestHistory.Count > 0 ? ga.InitialFitness.ToString("N4") : "-");
             if (Session.GreedyEval != null) Widgets.Field("Guloso (referencia)", Session.GreedyEval.Fitness.ToString("N4"));
-            Widgets.Field("Tempo de AG", string.Format("{0:N2} s  ({1:N0} avaliacoes)", Session.ComputeSeconds, ga.Evaluator.Evaluations));
+            Widgets.Field("Tempo de AG", string.Format("{0:N2} s  ({1:N0} avaliacoes, {2} threads)", Session.ComputeSeconds, ga.Evaluations, ga.Threads));
 
             RefreshTextures();
             if (_chartTex != null)
@@ -403,9 +424,12 @@ namespace MiniMetroGA.UI
             bool running = Session.IsRunning;
             Widgets.BeginCard("Algoritmo genetico");
             GUI.enabled = !running;
-            prm.PopulationSize = Widgets.SliderRowInt("Populacao", prm.PopulationSize, 10, 400, Theme.Accent);
-            prm.Generations = Widgets.SliderRowInt("Geracoes", prm.Generations, 10, 2000, Theme.Accent);
+            prm.PopulationSize = Widgets.SliderRowInt("Populacao", prm.PopulationSize, 10, 1000, Theme.Accent);
+            prm.Generations = Widgets.SliderRowInt("Geracoes", prm.Generations, 10, 5000, Theme.Accent);
             prm.MutationRate = Widgets.SliderRow("Taxa de mutacao", (float)prm.MutationRate, 0f, 1f, "{0:P0}", Theme.Accent);
+            prm.CrossoverRate = Widgets.SliderRow("Taxa de crossover", (float)prm.CrossoverRate, 0f, 1f, "{0:P0}", Theme.Accent);
+            prm.Elitism = Widgets.SliderRowInt("Elitismo (individuos)", Mathf.Min(prm.Elitism, prm.PopulationSize / 2), 0, Mathf.Max(1, prm.PopulationSize / 2), Theme.Accent);
+            prm.TournamentSize = Widgets.SliderRowInt("Torneio (k)", prm.TournamentSize, 2, 16, Theme.Accent);
             prm.Seed = Widgets.SliderRowInt("Semente", prm.Seed, 1, 9999, Theme.Accent);
             if (Widgets.Button("Sortear semente", Theme.Card, 24f)) prm.Seed = 1 + (int)(DateTime.Now.Ticks % 9999);
             GUILayout.Space(4);
@@ -417,10 +441,7 @@ namespace MiniMetroGA.UI
             GUI.enabled = true;
             Widgets.EndCard();
 
-            Widgets.BeginCard("Fixos em todos os experimentos");
-            Widgets.Field("Elitismo", prm.Elitism.ToString());
-            Widgets.Field("Torneio (k)", prm.TournamentSize.ToString());
-            Widgets.Field("Taxa de crossover", prm.CrossoverRate.ToString("P0"));
+            Widgets.BeginCard("Modelo e parada");
             Widgets.Field("Parada", "numero de geracoes (sem limite de tempo)");
             Widgets.Field("Restricoes", "linhas <= min(linhas, locomotivas); travessias <= estoque");
             var w = Session.Weights;
@@ -471,10 +492,22 @@ namespace MiniMetroGA.UI
             }
             GUILayout.Label("pontos vermelhos = estacoes fora de todas as linhas", Theme.Dim);
             if (net != null)
+            {
+                var pal = LinePalette() ?? Plot.LinePalette;
+                int built = 0;
                 for (int l = 0; l < net.Lines.Length; l++)
-                    if (net.Lines[l].Count >= 2)
-                        GUILayout.Label(string.Format("L{0} ({1} paradas): {2}", l + 1, net.Lines[l].Count,
-                            RouteText(Session.Scenario.Problem, net.Lines[l])), Theme.Mono);
+                {
+                    if (net.Lines[l].Count < 2) continue;
+                    Color col = pal[built % pal.Length];
+                    built++;
+                    GUILayout.BeginHorizontal();
+                    var dot = GUILayoutUtility.GetRect(16f, 16f, GUILayout.Width(16f));
+                    if (Event.current.type == EventType.Repaint) Theme.Station(dot.center, 11f, 3f, col, Color.white);
+                    GUILayout.Label(string.Format("L{0} ({1} paradas): {2}", built, net.Lines[l].Count,
+                        RouteText(Session.Scenario.Problem, net.Lines[l])), Theme.Mono);
+                    GUILayout.EndHorizontal();
+                }
+            }
             Widgets.EndCard();
         }
 
@@ -526,8 +559,22 @@ namespace MiniMetroGA.UI
             var ga = Session.Ga;
             if (ga == null) return;
             Plot.DrawConvergence(_chartTex, ga.BestHistory, ga.MeanHistory, _logScale);
-            Plot.DrawNetwork(_netTex, Session.Scenario.Problem, _showGreedy ? Session.Greedy : ga.Best);
+            Plot.DrawNetwork(_netTex, Session.Scenario.Problem, _showGreedy ? Session.Greedy : ga.Best, LinePalette());
         }
+
+        /// <summary>Cores das linhas da cidade do snapshot (as que o jogo vai usar ao aplicar).</summary>
+        private Color32[] LinePalette()
+        {
+            if (_palette == null || _paletteCity != Session.Scenario.City)
+            {
+                _paletteCity = Session.Scenario.City;
+                _palette = Plot.CityPalette(_paletteCity);
+            }
+            return _palette;
+        }
+
+        private Color32[] _palette;
+        private City _paletteCity;
 
         private void DrawErrorState()
         {
@@ -582,6 +629,7 @@ namespace MiniMetroGA.UI
             if (_lockedByUs && game != null) SafeSetLocked(game, false);
             if (_chartTex != null) UnityEngine.Object.Destroy(_chartTex);
             if (_netTex != null) UnityEngine.Object.Destroy(_netTex);
+            _search.Dispose();
         }
     }
 }

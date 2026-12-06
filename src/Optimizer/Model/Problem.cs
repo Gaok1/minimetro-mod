@@ -54,6 +54,30 @@ namespace MiniMetroGA.Optimizer.Model
         /// <summary>Tuneis + pontes disponiveis.</summary>
         public int CrossingBudget;
 
+        // ---- frota (so o modelo com frota usa; ver FitnessWeights.Fleet) ----
+
+        /// <summary>Vagoes no estoque (cada um da 1 railcar a mais a um trem).</summary>
+        public int Carriages;
+
+        /// <summary>Velocidade maxima do trem, em unidades do mapa por segundo de jogo (Locomotive padrao: 130).</summary>
+        public double TrainSpeed = 130.0;
+
+        /// <summary>Lugares por railcar (locomotiva ou vagao): 6, ou 4 no trem pequeno de Cairo/Mumbai.</summary>
+        public int RailcarSeats = 6;
+
+        /// <summary>Teto de trens por linha: <c>4 + (7 - linhas da cidade)</c> (Game.MaxLocomotivesPerRoute).</summary>
+        public int MaxTrainsPerLine
+        {
+            get
+            {
+                if (_maxTrainsPerLine > 0) return _maxTrainsPerLine;
+                int cityLines = LineLimit > 0 && LineLimit < 99 ? LineLimit : 7;
+                return Math.Max(1, 4 + (7 - cityLines));
+            }
+            set { _maxTrainsPerLine = value; }
+        }
+        private int _maxTrainsPerLine;
+
         /// <summary>Costa da agua; vazio se a cidade nao tem rio.</summary>
         public Segment[] Water = new Segment[0];
 

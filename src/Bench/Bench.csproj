@@ -11,6 +11,10 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- muitas threads alocando (uma Evaluation por avaliacao): o GC de servidor
+         tem um heap por nucleo e nao serializa as threads como o de estacao -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

@@ -20,10 +20,23 @@ namespace MiniMetroGA.Integration
             public bool Ok;
             public string Message;
             public int LinesBuilt, LinesRemoved, LinesMismatched, LinesWithoutTrain;
+            public int ExtraTrains, ExtraCarriages, SpareTrains, SpareCarriages;
             public int PassengersRemoved, CrossingsGame, CrossingsModel;
+            /// <summary>Trens e vagoes que ficaram em cada linha do genoma (0 nas vazias ou recusadas).</summary>
+            public int[] TrainsByLine, CarriagesByLine;
+            public Line[] LineByGenome;
         }
 
         public static Result Apply(GameScenario sc, Network net, int crossingsModel)
+        {
+            return Apply(sc, net, crossingsModel, null, null);
+        }
+
+        /// <summary>
+        /// Com <paramref name="trains"/>/<paramref name="carriages"/> (por linha do genoma),
+        /// poe exatamente essa frota em vez de distribuir os extras pela regra fixa.
+        /// </summary>
+        public static Result Apply(GameScenario sc, Network net, int crossingsModel, int[] trains, int[] carriages)
         {
             var res = new Result { CrossingsModel = crossingsModel };
             var game = sc.Game;
@@ -43,6 +56,9 @@ namespace MiniMetroGA.Integration
 
                 var idx = new Dictionary<Station, int>(sc.Stations.Length);
                 for (int i = 0; i < sc.Stations.Length; i++) idx[sc.Stations[i]] = i;
+                var builtLines = new List<Line>();
+                var builtRoutes = new List<List<int>>();
+                var builtIndex = new List<int>();
 
                 for (int l = 0; l < net.Lines.Length; l++)
                 {
@@ -65,6 +81,20 @@ namespace MiniMetroGA.Integration
                         try { line.ApplyAsset(PreferredLocomotive(game), null, LineDirection.FORWARDS, null, true, false, false); }
                         catch (Exception e) { Log.Warn("Trem da linha " + (l + 1) + ": " + e.Message); }
                     if (TrainCount(line) == 0) res.LinesWithoutTrain++;
+                    else { builtLines.Add(line); builtRoutes.Add(route); builtIndex.Add(l); }
+                }
+
+                if (trains != null || carriages != null) ApplyFleet(game, builtLines, builtIndex, trains, carriages, ref res);
+                else UseSpareRollingStock(game, sc, builtLines, builtRoutes, ref res);
+
+                res.TrainsByLine = new int[net.Lines.Length];
+                res.CarriagesByLine = new int[net.Lines.Length];
+                res.LineByGenome = new Line[net.Lines.Length];
+                for (int i = 0; i < builtLines.Count; i++)
+                {
+                    res.LineByGenome[builtIndex[i]] = builtLines[i];
+                    res.TrainsByLine[builtIndex[i]] = TrainCount(builtLines[i]);
+                    res.CarriagesByLine[builtIndex[i]] = CarriageCount(builtLines[i]);
                 }
 
                 var db = game.AssetDatabase;
@@ -189,6 +219,10 @@ namespace MiniMetroGA.Integration
             sb.Append("Rede aplicada: ").Append(r.LinesBuilt).Append(" linha(s), ").Append(r.LinesRemoved).Append(" antiga(s) removida(s)");
             sb.Append(" | ").Append(r.PassengersRemoved).Append(" passageiro(s) zerado(s)");
             sb.Append(" | travessias ").Append(r.CrossingsGame).Append(" (modelo ").Append(r.CrossingsModel).Append(')');
+            if (r.ExtraTrains > 0 || r.ExtraCarriages > 0)
+                sb.Append(" | +").Append(r.ExtraTrains).Append(" trem(ns) e +").Append(r.ExtraCarriages).Append(" vagao(oes) extras");
+            if (r.SpareTrains > 0 || r.SpareCarriages > 0)
+                sb.Append(" | sobraram ").Append(r.SpareTrains).Append(" trem(ns), ").Append(r.SpareCarriages).Append(" vagao(oes)");
             if (r.LinesMismatched > 0) sb.Append(" | ").Append(r.LinesMismatched).Append(" linha(s) diferente(s) do pedido");
             if (r.LinesWithoutTrain > 0) sb.Append(" | ").Append(r.LinesWithoutTrain).Append(" linha(s) SEM TREM");
             if (!r.Ok) sb.Append(" | jogo pausado");
@@ -200,7 +234,122 @@ namespace MiniMetroGA.Integration
             try { return line.ActiveTrainCount; } catch (Exception) { return 0; }
         }
 
-        private static AssetType PreferredLocomotive(Game game)
+        private static int CarriageCount(Line line)
+        {
+            try { return line.CarriageCount; } catch (Exception) { return 0; }
+        }
+
+        private static int Available(Metro.AssetDatabase db, AssetType t)
+        {
+            try { return db.GetAvailableAssets(t); } catch (Exception) { return 0; }
+        }
+
+        /// <summary>Frota pedida pelo modelo: completa cada linha ate os trens e vagoes da sua posicao no genoma.</summary>
+        private static void ApplyFleet(Game game, List<Line> lines, List<int> index, int[] trains, int[] carriages, ref Result res)
+        {
+            var db = game.AssetDatabase;
+            var loco = PreferredLocomotive(game);
+            for (int i = 0; i < lines.Count; i++)
+            {
+                int want = trains != null && index[i] < trains.Length ? trains[index[i]] : 1;
+                for (int guard = 0; TrainCount(lines[i]) < want && guard < 16 && Available(db, loco) > 0; guard++)
+                {
+                    int before = TrainCount(lines[i]);
+                    try { lines[i].ApplyAsset(loco, null, LineDirection.FORWARDS, null, false, false, false); }
+                    catch (Exception e) { Log.Warn("Trem pedido na linha: " + e.Message); }
+                    if (TrainCount(lines[i]) <= before) break;
+                    res.ExtraTrains++;
+                }
+            }
+            for (int i = 0; i < lines.Count; i++)
+            {
+                int want = carriages != null && index[i] < carriages.Length ? carriages[index[i]] : 0;
+                for (int guard = 0; CarriageCount(lines[i]) < want && guard < 64 && Available(db, AssetType.Carriage) > 0; guard++)
+                {
+                    int before = CarriageCount(lines[i]);
+                    try { lines[i].ApplyAsset(AssetType.Carriage, null, LineDirection.FORWARDS, null, false, false, false); }
+                    catch (Exception e) { Log.Warn("Vagao pedido na linha: " + e.Message); }
+                    if (CarriageCount(lines[i]) <= before) break;
+                    res.ExtraCarriages++;
+                }
+            }
+            res.SpareTrains = Available(db, loco);
+            res.SpareCarriages = Available(db, AssetType.Carriage);
+        }
+
+        /// <summary>
+        /// O modelo do AG e estatico (um trem por linha, sem capacidade), mas o
+        /// estoque tem as locomotivas de toda semana e os vagoes que o upgrade
+        /// escolheu. Deixar no deposito e desperdicio: cada locomotiva extra vai
+        /// para a linha com mais trilho por trem (frequencia mais baixa) e cada
+        /// vagao para a linha com mais estacoes por veiculo (proxy de lotacao),
+        /// pelo mesmo ApplyAsset do arrastar do jogador.
+        /// </summary>
+        private static void UseSpareRollingStock(Game game, GameScenario sc, List<Line> lines, List<List<int>> routes, ref Result res)
+        {
+            var db = game.AssetDatabase;
+            int n = lines.Count;
+            if (n == 0) return;
+
+            var len = new double[n];
+            var p = sc.Problem;
+            for (int i = 0; i < n; i++)
+                for (int k = 0; k + 1 < routes[i].Count; k++)
+                {
+                    var a = p.Stations[routes[i][k]];
+                    var b = p.Stations[routes[i][k + 1]];
+                    double dx = a.X - b.X, dy = a.Y - b.Y;
+                    len[i] += Math.Sqrt(dx * dx + dy * dy);
+                }
+
+            var loco = PreferredLocomotive(game);
+            var full = new bool[n];
+            for (int guard = 0; guard < 128 && Available(db, loco) > 0; guard++)
+            {
+                int best = -1;
+                double bestW = -1;
+                for (int i = 0; i < n; i++)
+                {
+                    if (full[i]) continue;
+                    int t = Math.Max(1, TrainCount(lines[i]));
+                    int max;
+                    try { max = lines[i].MaxLocomotivesPerLine(); } catch (Exception) { max = int.MaxValue; }
+                    if (t >= max) { full[i] = true; continue; }
+                    double w = len[i] / t;
+                    if (w > bestW) { bestW = w; best = i; }
+                }
+                if (best < 0) break;
+                int before = TrainCount(lines[best]);
+                try { lines[best].ApplyAsset(loco, null, LineDirection.FORWARDS, null, false, false, false); }
+                catch (Exception e) { Log.Warn("Trem extra na linha: " + e.Message); }
+                if (TrainCount(lines[best]) > before) res.ExtraTrains++;
+                else full[best] = true; // o jogo recusou: nao insiste nessa linha
+            }
+
+            Array.Clear(full, 0, n);
+            for (int guard = 0; guard < 128 && Available(db, AssetType.Carriage) > 0; guard++)
+            {
+                int best = -1;
+                double bestW = -1;
+                for (int i = 0; i < n; i++)
+                {
+                    if (full[i]) continue;
+                    double w = routes[i].Count / (double)(Math.Max(1, TrainCount(lines[i])) + CarriageCount(lines[i]));
+                    if (w > bestW) { bestW = w; best = i; }
+                }
+                if (best < 0) break;
+                int before = CarriageCount(lines[best]);
+                try { lines[best].ApplyAsset(AssetType.Carriage, null, LineDirection.FORWARDS, null, false, false, false); }
+                catch (Exception e) { Log.Warn("Vagao na linha: " + e.Message); }
+                if (CarriageCount(lines[best]) > before) res.ExtraCarriages++;
+                else full[best] = true;
+            }
+
+            res.SpareTrains = Available(db, loco);
+            res.SpareCarriages = Available(db, AssetType.Carriage);
+        }
+
+        internal static AssetType PreferredLocomotive(Game game)
         {
             try
             {

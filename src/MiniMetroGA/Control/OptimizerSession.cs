@@ -16,7 +16,11 @@ namespace MiniMetroGA.Control
     public sealed class OptimizerSession
     {
         /// <summary>Parametros da proxima execucao (a UI mexe aqui).</summary>
-        public readonly GaParameters Parameters = new GaParameters();
+        // padrao do painel: a configuracao ajustada do artigo (Tabela VII); o Bench mantem a base
+        public readonly GaParameters Parameters = new GaParameters
+        {
+            PopulationSize = 500, Generations = 2000, Elitism = 5, TournamentSize = 2, MutationRate = 0.8,
+        };
         public readonly FitnessWeights Weights = new FitnessWeights();
 
         /// <summary>Tempo de AG por frame, em segundos.</summary>
@@ -91,6 +95,7 @@ namespace MiniMetroGA.Control
                 Greedy = GreedyBuilder.Build(sc.Problem);
                 GreedyEval = new Evaluator(sc.Problem, Weights).Evaluate(Greedy);
                 Ga = new GeneticAlgorithm(sc.Problem, Parameters, Weights);
+                Ga.EnableTrace(); // aba Busca; so observa, a rede final nao muda
                 BestEval = null;
                 ComputeSeconds = 0f;
                 Error = null;

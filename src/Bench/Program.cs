@@ -25,9 +25,10 @@ namespace MiniMetroGA.Bench
     {
         public static int Main(string[] args)
         {
+            if (Array.IndexOf(args, "--grid") >= 0) return Grid.Run(args);
             if (args.Length == 0 || args[0] == "-h" || args[0] == "--help")
             {
-                Console.WriteLine("uso: mmga-bench <problema.txt> [--seeds 1-10] [--pop 80] [--gens 300] [--mut 0.3] [--csv saida.csv] [--history conv.csv] [--constraint repair|penalty] [--upgrades N]");
+                Console.WriteLine("uso: mmga-bench <problema.txt> [--seeds 1-10] [--pop 80] [--gens 300] [--mut 0.3] [--csv saida.csv] [--history conv.csv] [--constraint repair|penalty] [--upgrades N] [--elite 2] [--tour 3] [--cx 0.8] [--threads 0=todas]\n       mmga-bench --grid --problem a.txt[,b.txt] --pop 80,200 --gens 300 --elite 2,5% ... --csv saida.csv (ver Grid.cs)");
                 return 1;
             }
 
@@ -48,6 +49,10 @@ namespace MiniMetroGA.Bench
                     case "--pop": param.PopulationSize = int.Parse(v); break;
                     case "--gens": param.Generations = int.Parse(v); break;
                     case "--mut": param.MutationRate = double.Parse(v, CultureInfo.InvariantCulture); break;
+                    case "--cx": param.CrossoverRate = double.Parse(v, CultureInfo.InvariantCulture); break;
+                    case "--elite": param.Elitism = int.Parse(v); break;
+                    case "--tour": param.TournamentSize = int.Parse(v); break;
+                    case "--threads": param.Threads = int.Parse(v); break;
                     case "--csv": csv = v; break;
                     case "--history": history = v; break;
                     case "--constraint":
@@ -64,9 +69,9 @@ namespace MiniMetroGA.Bench
             Console.WriteLine("problema {0}: {1} estacoes, {2} formas, {3} pares, {4} linhas, {5} travessias, {6} trechos de costa",
                 problem.Name, problem.N, problem.ShapeNames.Length, problem.Demands.Length,
                 problem.MaxLines, problem.CrossingBudget, problem.Water.Length);
-            Console.WriteLine("AG: populacao {0}, geracoes {1}, mutacao {2}, elitismo {3}, torneio {4}, crossover {5}, restricao {6}",
+            Console.WriteLine("AG: populacao {0}, geracoes {1}, mutacao {2}, elitismo {3}, torneio {4}, crossover {5}, restricao {6}, threads {7}",
                 param.PopulationSize, param.Generations, F(param.MutationRate), param.Elitism, param.TournamentSize,
-                F(param.CrossoverRate), param.Constraint == ConstraintHandling.Repair ? "reparo" : "penalidade");
+                F(param.CrossoverRate), param.Constraint == ConstraintHandling.Repair ? "reparo" : "penalidade", ParallelEval.Resolve(param.Threads));
             Console.WriteLine();
 
             if (upgradeSeeds > 0) return RunUpgradeStudy(problem, param, seedFrom, upgradeSeeds);
@@ -168,7 +173,7 @@ namespace MiniMetroGA.Bench
 
         private static string F(double v) { return v.ToString("0.0000", CultureInfo.InvariantCulture); }
 
-        private static void ParseRange(string s, out int from, out int to)
+        internal static void ParseRange(string s, out int from, out int to)
         {
             int dash = s.IndexOf('-');
             if (dash < 0) { from = to = int.Parse(s); return; }

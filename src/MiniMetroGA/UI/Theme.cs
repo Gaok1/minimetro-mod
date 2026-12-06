@@ -195,9 +195,9 @@ namespace MiniMetroGA.UI
         /// Vector4 prontos e publica e nao passa por aquela linha, entao e por ela
         /// que tudo aqui desenha.
         /// </summary>
-        public static void Blit(Rect r, Texture tex, Color c, ScaleMode mode = ScaleMode.StretchToFill)
+        public static void Blit(Rect r, Texture tex, Color c, ScaleMode mode = ScaleMode.StretchToFill, bool alphaBlend = true)
         {
-            GUI.DrawTexture(r, tex, mode, true, 0f, c, NoBorder, NoBorder);
+            GUI.DrawTexture(r, tex, mode, alphaBlend, 0f, c, NoBorder, NoBorder);
         }
 
         public static void Fill(Rect r, Color c)

@@ -26,11 +26,12 @@ namespace MiniMetroGA.Control
     /// </summary>
     public sealed class AutoCapture
     {
-        private enum Phase { WaitMenu, WaitGame, Settle, Done }
+        private enum Phase { WaitMenu, WaitGame, Settle, Validate, Done }
 
         private readonly string _city;
         private readonly int _week, _seed;
         private readonly bool _quit;
+        private readonly AutoValidate _validate = AutoValidate.TryCreate();
         private Phase _phase = Phase.WaitMenu;
         private float _phaseAt, _clickAt, _screenAt;
         private int _locosBefore, _picks, _choices; // _choices: escolhas da semana (alem da locomotiva)
@@ -128,7 +129,20 @@ namespace MiniMetroGA.Control
                         int missing = Math.Max(0, _week - (GameHook.TotalLocomotives(game) - _locosBefore));
                         for (int k = 0; k < missing; k++) game.City.UnlockUpgrade(0, AssetType.Locomotive);
                         while (_choices < _week) GrantChoice(game);
+                        if (_validate != null)
+                        {
+                            for (int k = 0; k < _validate.Carriages; k++) game.City.UnlockUpgrade(0, AssetType.Carriage);
+                            string err = _validate.Start(game, string.Format("{0}_w{1}_s{2}", _city, _week, _seed));
+                            if (err != null) { Finish("VALIDATE " + err); return; }
+                            Enter(Phase.Validate, now);
+                            return;
+                        }
                         Save(game, missing);
+                        return;
+
+                    case Phase.Validate:
+                        _validate.Tick();
+                        if (_validate.Done) Finish("validacao concluida");
                         return;
                 }
             }

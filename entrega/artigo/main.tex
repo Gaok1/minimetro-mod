@@ -655,10 +655,15 @@ As limita\c{c}\~oes v\^em do modelo est\'atico: ele ignora capacidade dos trens,
 circulares, vag\~oes e o surgimento de novas esta\c{c}\~oes, e o custo de caminho \'e uma aproxima\c{c}\~ao de
 conectividade, n\~ao uma previs\~ao de tempo de viagem ou de risco de superlota\c{c}\~ao. Os pesos do
 fitness foram fixados por racioc\'inio de equival\^encia, sem an\'alise de sensibilidade, e os
-experimentos cobrem uma cidade e um mapa. Como trabalhos futuros, ficam um modelo com frota
-(frequ\^encia, capacidade e aloca\c{c}\~ao de vag\~oes), a sensibilidade aos pesos, a avalia\c{c}\~ao em
-outras cidades e mais sementes no estudo de upgrade para separar as op\c{c}\~oes com signific\^ancia
-estat\'istica.
+experimentos cobrem uma cidade e um mapa. Uma extens\~ao com frota (tempo de viagem com paradas,
+espera de meio intervalo entre trens, capacidade m\'edia dos trechos e aloca\c{c}\~ao de locomotivas
+e vag\~oes) foi testada no pr\'oprio jogo, em quatro pares A/B de 10 dias com o mesmo mapa: ela
+previu bem as m\'edias (tempo no sistema a $\pm$15\%), mas n\~ao reduziu o fim de jogo nem ordenou
+as redes como o jogo, e o modelo est\'atico entregou tantos ou mais passageiros em todos os
+pares. A lota\c{c}\~ao que encerra a partida \'e local (uma esta\c{c}\~ao, um pico, um sentido da
+linha), e n\~ao aparece numa capacidade m\'edia. Como trabalhos futuros, ficam modelar a lota\c{c}\~ao
+por esta\c{c}\~ao, a sensibilidade aos pesos, a avalia\c{c}\~ao em outras cidades e mais sementes no
+estudo de upgrade para separar as op\c{c}\~oes com signific\^ancia estat\'istica.
 O c\'odigo-fonte, os snapshots e os resultados est\~ao em
 \url{https://github.com/Gaok1/minimetro-mod}.
 

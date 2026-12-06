@@ -167,8 +167,27 @@ namespace MiniMetroGA.UI
         // ------------------------------------------------------------------
         // Preview da rede
         // ------------------------------------------------------------------
-        public static void DrawNetwork(Texture2D tex, Problem prob, Network g)
+        /// <summary>
+        /// Cores das linhas do tema da cidade (Theme.GetLineColor), na ordem em que
+        /// o jogo as atribui: ao aplicar, a rede antiga sai e a k-esima linha
+        /// construida recebe o indice k. Null se nao ha partida (usa a paleta fixa).
+        /// </summary>
+        public static Color32[] CityPalette(City city)
         {
+            try
+            {
+                var theme = city != null ? city.Theme : null;
+                if (theme == null || theme.LineCount == 0) return null;
+                var cols = new Color32[theme.LineCount];
+                for (int i = 0; i < cols.Length; i++) cols[i] = theme.GetLineColor(i);
+                return cols;
+            }
+            catch (Exception) { return null; }
+        }
+
+        public static void DrawNetwork(Texture2D tex, Problem prob, Network g, Color32[] palette = null)
+        {
+            if (palette == null || palette.Length == 0) palette = LinePalette;
             Begin(tex);
             if (prob == null || prob.N == 0) { End(tex); return; }
 
@@ -195,10 +214,12 @@ namespace MiniMetroGA.UI
             var served = g != null ? g.ServedStations(prob.N) : new bool[prob.N];
             if (g != null)
             {
+                int built = 0; // posicoes vazias nao viram linha no jogo, nao gastam cor
                 for (int r = 0; r < g.Lines.Length; r++)
                 {
                     var route = g.Lines[r];
-                    var col = LinePalette[r % LinePalette.Length];
+                    if (route.Count < 2) continue;
+                    var col = palette[built++ % palette.Length];
                     for (int k = 0; k + 1 < route.Count; k++)
                     {
                         var a = map(route[k]);

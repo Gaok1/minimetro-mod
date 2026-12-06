@@ -73,12 +73,12 @@ namespace MiniMetroGA.Control
                     sb.Append("data,cidade,semana,snapshot,estacoes,pares,linhas,travessias_max,semente,populacao,geracoes,mutacao,")
                       .Append("geracoes_feitas,avaliacoes,tempo_s,ag_inicial,ag_final,ag_custo_medio,ag_pares_sem_caminho,")
                       .Append("ag_demanda_sem_caminho,ag_comprimento,ag_travessias,ag_linhas,guloso_final,guloso_custo_medio,")
-                      .Append("guloso_pares_sem_caminho,guloso_comprimento,guloso_travessias,interrompido,rede_ag,restricao\n");
+                      .Append("guloso_pares_sem_caminho,guloso_comprimento,guloso_travessias,interrompido,rede_ag,restricao,elitismo,torneio,crossover\n");
                 sb.Append(Stamp(s.Scenario.CapturedAt)).Append(',').Append(p.Name).Append(',').Append(s.Scenario.Week).Append(',')
                   .Append(s.ProblemPath != null ? Path.GetFileName(s.ProblemPath) : "").Append(',')
                   .Append(p.N).Append(',').Append(p.Demands.Length).Append(',').Append(p.MaxLines).Append(',').Append(p.CrossingBudget).Append(',')
                   .Append(prm.Seed).Append(',').Append(prm.PopulationSize).Append(',').Append(prm.Generations).Append(',').Append(N(prm.MutationRate)).Append(',')
-                  .Append(s.Ga.Generation).Append(',').Append(s.Ga.Evaluator.Evaluations).Append(',').Append(N(s.ComputeSeconds)).Append(',')
+                  .Append(s.Ga.Generation).Append(',').Append(s.Ga.Evaluations).Append(',').Append(N(s.ComputeSeconds)).Append(',')
                   .Append(N(s.Ga.InitialFitness)).Append(',');
                 if (ga != null)
                     sb.Append(N(ga.Fitness)).Append(',').Append(N(ga.MeanCost)).Append(',').Append(ga.UnservedPairs).Append(',')
@@ -88,7 +88,8 @@ namespace MiniMetroGA.Control
                 sb.Append(N(gr.Fitness)).Append(',').Append(N(gr.MeanCost)).Append(',').Append(gr.UnservedPairs).Append(',')
                   .Append(N(gr.TotalLength)).Append(',').Append(gr.CrossingsUsed).Append(',')
                   .Append(interrupted ? 1 : 0).Append(",\"").Append(s.Ga.Best != null ? s.Ga.Best.Describe() : "").Append("\",")
-                  .Append(prm.Constraint == ConstraintHandling.Repair ? "reparo" : "penalidade").Append('\n');
+                  .Append(prm.Constraint == ConstraintHandling.Repair ? "reparo" : "penalidade").Append(',')
+                  .Append(prm.Elitism).Append(',').Append(prm.TournamentSize).Append(',').Append(N(prm.CrossoverRate)).Append('\n');
                 using (var w = new StreamWriter(path, true)) w.Write(sb.ToString());
             }
             catch (Exception e)
